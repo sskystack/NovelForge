@@ -122,6 +122,19 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #aab5ff; outline-
 .mode-toggle button.active { background: #fff; color: #414d6c; box-shadow: 0 1px 3px #17203312; }
 .manuscript-meta { margin-left: auto; color: #8a94a5; font-size: 12px; white-space: nowrap; }
 .manuscript-page { min-height: 540px; max-width: 860px; margin: 0 auto; padding: 35px 42px; border: 1px solid var(--nf-border); border-radius: 8px; background: var(--nf-surface); box-shadow: 0 2px 5px #1c2b4f03; }
+.selection-editor { position: relative; }
+.selection-edit-trigger { position: absolute; z-index: 2; top: 0; right: 0; white-space: nowrap; box-shadow: 0 3px 12px #14233c24; }
+.selection-edit-dialog { width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 22px; color: var(--nf-text); background: var(--nf-surface); border: 1px solid var(--nf-border); border-radius: 12px; box-shadow: 0 18px 60px #14233c44; }
+.selection-edit-dialog::backdrop { background: #14233c66; }
+.selection-edit-dialog form { display: grid; gap: 12px; }
+.selection-edit-dialog h2, .selection-edit-dialog h3, .selection-edit-dialog p { margin: 0; }
+.selection-edit-dialog h3 { font-size: 13px; }
+.selection-edit-dialog label { display: grid; gap: 6px; font-size: 13px; }
+.selection-edit-dialog textarea { width: 100%; min-height: 78px; padding: 8px; border: 1px solid var(--nf-border); border-radius: 6px; }
+.selection-edit-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 10px; }
+.selection-edit-comparison section { min-width: 0; padding: 10px; border: 1px solid var(--nf-border); border-radius: 7px; }
+.selection-edit-comparison pre { max-height: 190px; margin: 6px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.selection-edit-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .rich-editor, .markdown-editor { color: #303746; font-size: 17px; line-height: 2; }
 .rich-editor .ProseMirror { min-height: 470px; outline: 0; overflow-wrap: anywhere; }
 .rich-editor h1 { margin: .2em 0 1em; font-size: 24px; font-weight: 600; line-height: 1.5; }
@@ -369,3 +382,27 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #aab5ff; outline-
   .service-label > span { display: none; }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation: none !important; transition: none !important; } }
+
+.guide-invitation { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px; border: 1px solid var(--border, #dcd8cc); border-radius: 10px; }
+.guide-invitation p, .story-guide header p { margin: 4px 0 0; }
+.book-story-guide { height: 100%; overflow-y: auto; padding: clamp(20px, 4vw, 52px); }
+.story-guide { width: 100%; max-width: 680px; margin-inline: auto; }
+.story-guide h2 { margin: 0; }
+.guide-controls { display: grid; gap: 12px; border: 0; padding: 0; min-width: 0; margin: 0; }
+.guide-controls h3 { line-height: 1.5; margin: 8px 0 0; }
+.guide-controls blockquote { margin: 0; padding: 4px 12px; border-left: 3px solid #adaa96; max-height: 9em; overflow: auto; white-space: pre-wrap; }
+.guide-choices { display: grid; gap: 7px; }
+.guide-choices button { white-space: normal; height: auto; text-align: left; justify-content: flex-start; padding: 10px 12px; line-height: 1.5; }
+.guide-choices button[aria-pressed=true] { outline: 2px solid currentColor; }
+.guide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.guide-notes { border-block: 1px solid var(--border, #dcd8cc); padding-block: 12px; }
+.guide-notes summary { cursor: pointer; }
+.guide-notes li { padding-bottom: 10px; }
+.guide-notes small { display: block; }
+.guide-notes p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.paragraph-memory { position: sticky; bottom: 0; z-index: 2; max-height: 52vh; overflow-y: auto; background: var(--nf-surface, white); padding: 12px 0; margin: 18px 0 0; border-top: 1px solid #dae2ee; font-size: 13px; }
+.paragraph-memory summary, .guide-notes summary { cursor: pointer; }
+.paragraph-memory .settings-form { gap: 12px; margin-top: 12px; }
+.paragraph-memory p, .book-story-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.book-story-guide > .guide-notes { max-width: 680px; margin: 0 auto 22px; }
+.book-story-guide pre { max-height: 24rem; overflow: auto; }

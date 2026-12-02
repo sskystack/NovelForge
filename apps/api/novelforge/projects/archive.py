@@ -146,6 +146,10 @@ def export_novel(db: Session, owner: User, novel_id: UUID) -> bytes:
         ).encode()
         for name, rows in tables.items()
     }
+    from novelforge.projects.memory import BookMemory
+
+    files.update({f"memory/{name}": content.encode()
+                  for name, content in BookMemory(db, novel).documents().items()})
     manifest["files"] = {
         name: hashlib.sha256(content).hexdigest() for name, content in files.items()
     }
@@ -239,6 +243,12 @@ def import_novel(db: Session, owner: User, data: bytes) -> Novel:
         for row in rows:
             old_id = str(row["id"])
             id_maps[table][old_id] = str(uuid4())
+    from novelforge.projects.memory import new_memory
+
+    settings = novel_data.get("settings", {})
+    store = settings.setdefault("memory", new_memory())
+    for entry in store["entries"]:
+        entry["chapter_id"] = id_maps["chapters"].get(entry["chapter_id"], entry["chapter_id"])
     novel = Novel(
         owner_user_id=owner.id,
         title=novel_data["title"],
@@ -246,7 +256,7 @@ def import_novel(db: Session, owner: User, data: bytes) -> Novel:
         genre=novel_data.get("genre", []),
         premise=novel_data.get("premise", ""),
         writing_preferences=novel_data.get("writing_preferences", {}),
-        settings=novel_data.get("settings", {}),
+        settings=settings,
         status=NovelStatus.ACTIVE,
     )
     db.add(novel)

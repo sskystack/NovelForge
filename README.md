@@ -43,9 +43,9 @@ You write the story and approve its facts. The assistant helps retrieve context,
 ### 1. A writing desk with version history
 
 - **Write in rich text or Markdown.** Navigate projects and chapters, enter focus mode, and save with `⌘S`.
-- **Start with a clear direction.** A three-step wizard captures your premise, an optional first chapter, and a review before creation.
+- **Start with an image or a line of dialogue.** The optional story guide asks one question at a time. Carry your notes into the three-step project wizard, or go straight to the wizard if you already have a premise.
 - **Keep every saved revision.** Inspect chapter history; restoring creates a new version. Unsaved-change guards and version checks help prevent accidental overwrites.
-- **Review AI prose before adoption.** Generation produces a preview; accepting it is an explicit author action.
+- **Revise a passage in place.** Select text in either editor, choose **AI 编辑选中文字**, and describe the change. Compare the suggestion with the original and choose **替换选区** to update the draft. Save to create a version. For a whole-chapter generation preview, **采纳为新版本** creates the version directly.
 
 <p align="center">
   <img src="docs/assets/writing.webp" alt="Writing workspace with chapter navigation, manuscript, and version inspector" width="100%" />
@@ -57,8 +57,10 @@ You write the story and approve its facts. The assistant helps retrieve context,
 
 ### 2. Searchable story knowledge with RAG
 
+- **See what was true at this paragraph.** Place the cursor in a paragraph and expand **第 N 段 · 写到这里的记忆** below the manuscript. The panel shows earlier chapter excerpts, confirmed changes and their sources, with author plans labeled separately. For example, a discovery recorded in paragraph four can inform a rewrite in paragraph five. Changing the source or the text leading up to it flags the old record for review in the book’s memory files.
+- **Record a change as you write.** Save the chapter, open **记下本段发生的变化**, and name what you want to track. Enter the new state yourself or use **从本段提取候选**. The demo copies an excerpt and a connected model can suggest a change. Review it, then choose **确认记入**. Selection edits include memory from before the selection by default. You can turn this off in the edit dialog.
 - **Add your reference material.** Ingest text documents and manage indexed source revisions.
-- **Find relevant details.** Retrieval combines lexical and vector signals, with optional SQLite FTS5 acceleration.
+- **Find relevant details.** Retrieval searches the text, with optional SQLite FTS5 acceleration. A configured embedding model can add vector matches. The Codex CLI and DeepSeek profiles use text retrieval.
 - **Check the source.** Search results expose the passage, source identifier, and revision in a dedicated detail panel.
 - **Control the context.** Retrieval respects novel ownership, source visibility, and current chapter versions. Recent-chapter context excludes the current and future chapters.
 
@@ -76,7 +78,7 @@ You write the story and approve its facts. The assistant helps retrieve context,
 - **Keep tasks bounded.** Runs have round, tool-call, time, and token budgets, with cancellation and visible terminal states.
 - **Approve consequential actions.** Write tools require approval bound to the exact arguments. A canon proposal still needs separate author adoption.
 - **Connect trusted MCP servers.** The official SDK supports stdio and Streamable HTTP. Connections start disabled with empty allowlists; external calls require explicit approval and per-run opt-in.
-- **Choose your model service.** Configure an OpenAI-compatible endpoint, chat model, embedding model, and your own key. The default mock provider is a deterministic workflow demo.
+- **Choose the model that helps write your book.** Start with the built-in demo, use your Codex CLI login, connect to the DeepSeek API, or run Gemma through Ollama on your Mac. A custom OpenAI-compatible endpoint is also available.
 
 <p align="center">
   <img src="docs/assets/agent.webp" alt="Agent history with model steps, tool parameters, results, and a cancelled action" width="95%" />
@@ -92,10 +94,11 @@ NovelForge currently acts as an **MCP client**. An MCP server exposing your libr
 
 - **Keep projects on your Mac.** The app bundles its local API and uses SQLite; end users do not need to run Python, a database server, or Docker.
 - **Preserve data across upgrades.** Recognized legacy databases are backed up before versioned migrations. Project archives support engineering backup and import/export.
+- **Read or export a book’s memory.** Open **陪我理故事 → 这本书的记忆文件** for five Markdown documents covering the book, characters, chapters, events and open threads, plus a JSONL index of saved paragraphs. The project ZIP includes all six under `memory/`. Export through the authenticated `GET /api/v1/novels/{novel_id}/export` endpoint or the project archive CLI.
 - **Keep the service local.** The sidecar uses a dynamic loopback port and per-launch authorization, and shuts down with the app.
-- **Know when data leaves the device.** Real model requests send selected context to your configured provider; MCP tools can send arguments to their configured servers.
+- **Know where a request goes.** DeepSeek receives the writing context sent in an API request. The Codex CLI launches on your Mac and its model service receives the request. To run inference on your Mac, select a locally installed Gemma model on a local server. MCP tools can also send arguments to their configured servers.
 
-Stored credentials are masked in API responses but remain plaintext in the permission-restricted local database. macOS Keychain storage is still planned. A configured stdio server runs with your OS privileges; the approval gateway is not an OS sandbox.
+API keys entered in NovelForge and saved MCP credentials are masked in API responses and stored as plaintext in the permission-restricted local database. macOS Keychain storage for those credentials is still planned. Codex manages its own login separately. A configured stdio server runs with your OS privileges; the approval gateway is not an OS sandbox.
 
 ---
 
@@ -106,7 +109,7 @@ Stored credentials are masked in API responses but remain plaintext in the permi
 
 ### Project setup
 
-Capture the story direction, optionally create an empty first chapter, then review what will be saved. This step does not call a model.
+The screenshot shows the three-step project wizard in 0.2.1. In the current source, the first step also offers **陪我理故事** for writers who want to explore an idea before filling in the form.
 
 <p align="center">
   <img src="docs/assets/onboarding.webp" alt="Three-step new-project wizard" width="90%" />
@@ -114,7 +117,7 @@ Capture the story direction, optionally create an empty first chapter, then revi
 
 ### Model settings
 
-Manage your model endpoint and credentials in the workspace. The screen clearly identifies the offline demo provider.
+The screenshot shows the offline demo in the original 0.2.1 settings dialog. See **Connect a writing model** below for the current provider options.
 
 <p align="center">
   <img src="docs/assets/settings.webp" alt="Demo model settings with no configured API key" width="90%" />
@@ -138,9 +141,9 @@ The current app UI is primarily Simplified Chinese. This English README does not
 
 ### Desktop app · macOS Apple Silicon
 
-The current source version is **0.2.1**. A DMG has been built and checked locally, including its icon and nested signatures. A public GitHub Release has not yet been published; use the source build below. If you already have the verified DMG, open it and drag `NovelForge.app` into Applications.
+The current source version is **0.2.1**. To try the story guide and paragraph memory, build from source using the steps below. The **2026-12-02** Apple Silicon development build produced `NovelForge.app` and passed signature and bundled-sidecar checks. The DMG checks in the November verification record apply to that earlier build.
 
-The bundle is ad-hoc signed. Developer ID signing, Apple notarization, and clean-machine distribution validation remain unfinished. **macOS is the only maintained platform**; Intel Macs have not been validated, and historical Android/Windows scaffolds are unsupported.
+The development bundle uses an ad-hoc signature. Developer ID signing, Apple notarization, and clean-machine distribution validation remain unfinished. **macOS is the only maintained platform**; Intel Macs have not been validated, and historical Android/Windows scaffolds are unsupported.
 
 ### Build and run from source
 
@@ -164,18 +167,43 @@ uv run --project apps/api python scripts/verify_macos_bundle.py \
 
 Installed-app data normally lives in `~/Library/Application Support/dev.novelforge.desktop`. See the [desktop guide](apps/desktop/README.md) for storage, logs, and isolated test instances.
 
+The desktop app writes the six readable memory files under `memory/<author-uuid>/<novel-uuid>/` inside that data directory. Saving the manuscript refreshes the paragraph index, and confirming a change refreshes its Markdown file. Make changes in NovelForge. SQLite holds the source data used to regenerate these copies.
+
+### Connect a writing model
+
+Open **设置与连接 → 模型服务** (Settings → Model service) and select a provider.
+
+| Provider | What to prepare |
+| --- | --- |
+| 本机 Codex CLI | Install Codex on your Mac and run `codex login` in Terminal. Check the account with `codex login status`. NovelForge reuses that login and starts `codex exec` with `--ignore-user-config`. Keep `default` for the CLI’s built-in model choice or select a model ID. For a custom relay, use the OpenAI-compatible profile. [Codex authentication](https://learn.chatgpt.com/docs/auth) |
+| DeepSeek | Get a DeepSeek API key and enter it in the DeepSeek profile. Its official API base is `https://api.deepseek.com`. Choose a model available to your account. [DeepSeek API setup](https://api-docs.deepseek.com/) |
+| Local Gemma | Start Ollama on your Mac and download a Gemma model, for example with `ollama pull gemma3:4b`. Keep the preset `http://127.0.0.1:11434/v1` or enter the loopback URL of another local OpenAI-compatible server. Choose the installed model tag. [Ollama’s OpenAI-compatible API](https://docs.ollama.com/openai) · [Gemma model tags](https://ollama.com/library/gemma3) |
+| Custom OpenAI-compatible service | Enter the service’s base URL, credentials if required, and its chat model ID. |
+
+Choose **读取模型列表** to fetch the available IDs, or type one directly in **对话模型**. Selecting Codex or Ollama also fetches the list automatically. **测试当前连接** sends a short test prompt using the settings on screen. Choose **保存模型设置** to use this provider for your next writing request. Each local author’s saved provider settings are kept separately, so switching back restores that provider’s model and configuration.
+
 ### Your first story
 
-1. Create a local account and a project; optionally add the first chapter in the wizard.
-2. Write and save a chapter. Add reference text under **知识与设定** (Knowledge).
-3. Try **创作助手** (Assistant) with the demo provider, or configure a real model under **设置与连接** (Settings).
-4. Inspect sources and tool arguments. Explicitly approve actions and accept the changes you want to keep.
+1. Create a local account. Choose **开新书，先聊灵感** in the sidebar to start without a title. Pick a direction, answer in your own words, or skip a question. If a suggestion feels wrong, say why and choose **请 AI 换个角度问** to record your answer and explore the same topic from another angle. Choose **带着这些想法去建书**, review the premise and optional first chapter, then create the project to save its notes.
+2. To resume an existing book, open **陪我理故事**. Choose a topic such as **接下来的发展** (what happens next). To include the selected chapter’s ending in follow-ups, check **追问时参考当前章末尾**. Revisit an answer under **我的思路笔记**. Changing an earlier answer flags later notes for review.
+3. The default demo uses built-in questions without a model key. Connect a writing model under **设置与连接** for personalized follow-ups. Recording an answer and continuing, or choosing **请 AI 换个角度问**, can then send your premise, relevant notes and current input to that provider. Opting into chapter context also includes the chapter ending and its memory.
+4. Write and save a chapter in **书稿**. Use paragraph memory to track changes, **知识与设定** to add reference text, and **创作助手** to inspect sources and approve proposed actions.
 
 ---
 
 ## Verification and current limits
 
-The 0.2.1 checks completed on **2026-11-20**:
+The **2026-12-02** development build passed **123 backend and 49 frontend tests**. The following checks used the browser, the packaged app’s sidecar, or protocol test fixtures as indicated.
+
+| Check | What was verified |
+| --- | --- |
+| Browser UI | Started a book through the guide, reopened its saved notes, moved between paragraphs in both the rich-text and Markdown editors to verify which changes were visible, and opened the six-file memory list. |
+| Apple Silicon app bundle | Verified the ad-hoc signature and started the bundled sidecar. Against a local OpenAI-compatible test service, the sidecar requested a personalized follow-up. It also wrote six files on book creation, refreshed the index after a chapter save, recorded an author-confirmed change, respected the current paragraph boundary and exported the memory files in the project ZIP. |
+| Codex CLI | The bundled sidecar discovered four models through the CLI signed in on the test Mac and received a model response after selecting `gpt-5.6-sol`. The available IDs depend on the installation and account. |
+| Local Gemma and DeepSeek profiles | A loopback test server verified model discovery, the ID sent in the chat request, and restoration of saved settings for the Gemma profile. DeepSeek protocol tests used a synthetic key. Live Gemma inference and a paid DeepSeek account were outside these checks. |
+| Source API | Checked built-in questions, persisted notes, stale-source handling after a revision, and selection-edit previews that preserve the saved chapter version. |
+
+The checks below cover the earlier **2026-11-20** build of 0.2.1.
 
 | Check | Result |
 | --- | --- |
@@ -185,7 +213,7 @@ The 0.2.1 checks completed on **2026-11-20**:
 | Native installed app | Login, saved versions, retrieval, agent execution, and settings checked |
 | Packaging | Apple Silicon DMG, icon resources, and deep strict signatures checked |
 
-Tests use synthetic manuscripts, deterministic mocks, and local protocol fixtures. They establish workflow behavior, not commercial-model writing quality. Large-corpus ANN retrieval, reranking, and real semantic-quality evaluation remain open. Interrupted ambiguous tool effects are not automatically replayed. Project archives are backups, not sanitized EPUB/PDF publication exports. Cloud sync and hosted SaaS are outside the current release scope.
+Workflow tests use synthetic manuscripts, deterministic mocks, and local protocol fixtures. The live Codex request checked connectivity. Commercial-model writing quality, large-corpus ANN retrieval, reranking, and semantic-quality evaluation remain open. Interrupted ambiguous tool effects are not automatically replayed. Project archives are backups, not sanitized EPUB/PDF publication exports. Cloud sync and hosted SaaS are outside the current release scope.
 
 See [0.2.1 release notes](docs/RELEASE_0.2.1.md) and the [Agent/RAG/MCP gap analysis](docs/AGENT_GAP_ANALYSIS.md) for evidence and limitations.
 

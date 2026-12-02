@@ -1,4 +1,8 @@
+import json
+
 from test_canon import create_novel, headers, register_and_login
+
+from novelforge.ai.providers import ChatResponse
 
 
 def test_generation_preview_does_not_modify_chapter_until_accept(client):
@@ -53,3 +57,48 @@ def test_generation_accept_conflict_leaves_manuscript_unchanged(client):
         client.get(f"/api/v1/novels/{novel_id}/chapters/{chapter['id']}").json()["current_version"]
         == 2
     )
+
+
+def test_selection_edit_sends_only_selection_and_does_not_write(client, monkeypatch):
+    register_and_login(client)
+    novel_id = create_novel(client, "Selection edit")
+    chapter = client.post(
+        f"/api/v1/novels/{novel_id}/chapters", headers=headers(client), json={"title": "Draft"}
+    ).json()
+    calls = []
+
+    class EditingProvider:
+        def chat(self, messages, **options):
+            calls.append((messages, options))
+            return ChatResponse(content="雾悄悄漫上了桥。")
+
+    monkeypatch.setattr(
+        "novelforge.ai.generation_service.effective_settings",
+        lambda db, owner_id, settings: settings.model_copy(update={
+            "ai_provider": "openai-compatible"
+        }),
+    )
+    monkeypatch.setattr(
+        "novelforge.ai.generation_service.create_chat_provider", lambda settings: EditingProvider()
+    )
+    url = f"/api/v1/novels/{novel_id}/ai/generations/edit-selection"
+    payload = {"chapter_id": chapter["id"], "selected_text": "桥上有雾。",
+               "instructions": "增强画面感"}
+    assert client.post(url, headers=headers(client), json={**payload, "selected_text": " "}) \
+        .status_code == 422
+    another_novel = create_novel(client, "Another novel")
+    assert client.post(
+        f"/api/v1/novels/{another_novel}/ai/generations/edit-selection",
+        headers=headers(client), json=payload,
+    ).status_code == 404
+    response = client.post(url, headers=headers(client), json=payload)
+    assert response.status_code == 200
+    assert response.json() == {"replacement": "雾悄悄漫上了桥。"}
+    assert len(calls) == 1
+    messages, options = calls[0]
+    assert json.loads(messages[-1].content) == {
+        "selected_text": "桥上有雾。", "instructions": "增强画面感",
+    }
+    assert "tools" not in options
+    current = client.get(f"/api/v1/novels/{novel_id}/chapters/{chapter['id']}").json()
+    assert current["current_version"] == 1

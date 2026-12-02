@@ -51,6 +51,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     # Import after configuring the local profile; never initialize PostgreSQL here.
     from novelforge.main import app
+    from novelforge.projects.memory_files import enable_desktop_memory
+
+    app.state.memory_root = data_dir / "memory"
+    enable_desktop_memory(app.state.session_factory, app.state.memory_root)
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.bind(("127.0.0.1", args.port))

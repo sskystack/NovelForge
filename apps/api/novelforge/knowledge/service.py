@@ -203,7 +203,7 @@ def ingest_source(
     db: Session,
     novel_id: UUID,
     source: SourceMaterial,
-    embedding_provider: EmbeddingProvider,
+    embedding_provider: EmbeddingProvider | None,
     embedding_model: str = "mock-embedding",
 ) -> KnowledgeDocument:
     if not source.source_type.strip() or not source.title.strip():
@@ -233,7 +233,7 @@ def ingest_source(
             .where(KnowledgeChunk.document_id == existing.id, KnowledgeChunk.is_active.is_(True))
             .order_by(KnowledgeChunk.chunk_index)
         ).all()
-        if all(
+        if embedding_provider is None or all(
             chunk.metadata_json.get("embedding_model", "mock-embedding") == embedding_model
             for chunk in indexed
         ):
@@ -280,8 +280,11 @@ def ingest_source(
         document = existing
     chunks = _chunks(source.content)
     try:
-        vectors = embedding_provider.embed(chunks, model=embedding_model)
-        validate_vectors(vectors, len(chunks))
+        if embedding_provider is None:
+            vectors = [None] * len(chunks)
+        else:
+            vectors = embedding_provider.embed(chunks, model=embedding_model)
+            validate_vectors(vectors, len(chunks))
         if existing is None:
             db.add(document)
             db.flush()
@@ -302,7 +305,7 @@ def ingest_source(
                 metadata_json={
                     "source_revision": source.source_revision,
                     "chunker_version": CHUNKER_VERSION,
-                    "embedding_model": embedding_model,
+                    "embedding_model": embedding_model if embedding_provider else "",
                 },
                 embedding=vector,
                 is_active=True,

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from novelforge.ai.context import compile_context
-from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.factory import create_chat_provider, embedding_for
 from novelforge.ai.local_config import effective_settings
 from novelforge.database import get_db
 from novelforge.identity.dependencies import get_current_user
@@ -37,6 +37,6 @@ def get_context(
         story_order=story_order,
         query=query,
         include_recent_chapters=include_recent_chapters,
-        embedding_provider=create_chat_provider(settings),
+        embedding_provider=embedding_for(create_chat_provider(settings), settings),
         embedding_model=settings.ai_embedding_model,
     )

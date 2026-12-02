@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from novelforge.ai.analysis_proposal_models import AnalysisProposal, AnalysisProposalStatus
 from novelforge.ai.analysis_schemas import ProposalAction
-from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.factory import create_chat_provider, embedding_for
+from novelforge.ai.local_config import effective_settings
 from novelforge.canon.models import StoryEvent
 from novelforge.canon.revision_service import approve_proposal, create_proposal
 from novelforge.database import get_db
@@ -95,8 +96,9 @@ def approve_analysis_proposal(
                 StoryEvent.novel_id == novel_id, StoryEvent.id == accepted_canon.entity_id
             )
         )
+        settings = effective_settings(db, user.id, settings)
         provider = create_chat_provider(settings)
-        if event is not None and hasattr(provider, "embed"):
+        if event is not None:
             try:
                 ingest_source(
                     db,
@@ -109,7 +111,8 @@ def approve_analysis_proposal(
                         content=f"{event.title}\n{event.description}",
                         visibility=KnowledgeVisibility.APPROVED,
                     ),
-                    provider,
+                    embedding_for(provider, settings),
+                    embedding_model=settings.ai_embedding_model,
                 )
             except Problem:
                 pass

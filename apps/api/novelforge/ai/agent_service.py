@@ -18,7 +18,7 @@ from sqlalchemy import func, inspect, select
 from novelforge.ai import mcp_gateway
 from novelforge.ai.agent_models import AgentRun, AgentStep, MCPServer
 from novelforge.ai.context import _estimate_tokens
-from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.factory import create_chat_provider, embedding_for
 from novelforge.ai.local_config import effective_settings
 from novelforge.ai.providers import ChatMessage, ToolCall
 from novelforge.ai.tool_models import ToolCallAudit
@@ -61,7 +61,13 @@ async def blocking_call(function, *args, **kwargs):
                 pass
 
     threading.Thread(target=work, daemon=True, name="novelforge-model-request").start()
-    return await future
+    try:
+        return await future
+    except asyncio.CancelledError:
+        cancel = getattr(getattr(function, "__self__", None), "cancel", None)
+        if cancel is not None:
+            cancel()
+        raise
 
 
 def fingerprint(value: dict) -> str:
@@ -226,6 +232,7 @@ async def _execute(app, run_id):
                 "Model configuration changed; create a new run to use the new settings."
             )
         provider = create_chat_provider(settings)
+        embedder = embedding_for(provider, settings)
         run.status, run.updated_at = "running", datetime.now(UTC)
         db.commit()
 
@@ -247,7 +254,7 @@ async def _execute(app, run_id):
                     db,
                     run.novel_id,
                     run.prompt,
-                    embedding_provider=provider,
+                    embedding_provider=embedder,
                     embedding_model=settings.ai_embedding_model,
                     limit=6,
                     timeout_seconds=min(remaining(), settings.ai_timeout_seconds),
@@ -298,7 +305,7 @@ async def _execute(app, run_id):
                 run.novel_id,
                 agent_run_id=run.id,
                 max_calls=run.limits["max_tool_calls"],
-                embedding_provider=provider,
+                embedding_provider=embedder,
                 embedding_model=settings.ai_embedding_model,
             )
             external = run.limits.get("mcp_tools", {})
@@ -353,13 +360,13 @@ async def _execute(app, run_id):
                 db.commit()
                 step_id, tool_name, arguments = pending.id, pending.tool_name, pending.arguments
                 if definition is not None:
-                    if tool_name == "search_chapters":
+                    if tool_name == "search_chapters" and embedder is not None:
                         # Compute the network embedding outside the event loop;
                         # local tool handlers only see an already computed vector.
                         try:
                             vectors = await asyncio.wait_for(
                                 blocking_call(
-                                    provider.embed,
+                                    embedder.embed,
                                     [str(arguments.get("query", ""))],
                                     model=settings.ai_embedding_model,
                                 ),
@@ -612,6 +619,9 @@ def recover_interrupted(app):
 
 
 async def shutdown(app):
+    from novelforge.ai.codex_cli import cancel_children
+
+    cancel_children()
     tasks = list(app.state.agent_tasks.values())
     for task in tasks:
         task.cancel()

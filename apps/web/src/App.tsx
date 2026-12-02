@@ -21,9 +21,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
 import {
   ApiError,
   api,
@@ -36,7 +33,10 @@ import { parseMarkdown, serializeMarkdown } from "./markdown";
 import { AgentWorkspace } from "./components/AgentWorkspace";
 import { KnowledgeWorkspace } from "./components/KnowledgeWorkspace";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { BookStoryGuide } from "./components/StoryGuide";
 import { ProjectOnboarding } from "./components/ProjectOnboarding";
+import { savedParagraphs } from "./components/memoryPosition";
+import { ManuscriptEditor } from "./components/ManuscriptEditor";
 
 type User = { id: string; email: string; display_name: string };
 type Novel = { id: string; title: string; premise: string; status: string };
@@ -215,37 +215,6 @@ function AuthScreen({
   );
 }
 
-function RichEditor({
-  value,
-  onChange,
-}: {
-  value: Record<string, unknown>;
-  onChange: (value: Record<string, unknown>) => void;
-}) {
-  const editor = useEditor({
-    extensions: [
-      StarterKit,
-      Markdown.configure({ markedOptions: { gfm: true } }),
-    ],
-    content: value,
-    editorProps: {
-      attributes: {
-        "aria-label": "章节正文",
-        role: "textbox",
-        "aria-multiline": "true",
-        "data-placeholder": "从第一句话开始……",
-      },
-    },
-    onUpdate: ({ editor: current }) =>
-      onChange(current.getJSON() as Record<string, unknown>),
-  });
-  useEffect(() => {
-    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(value))
-      editor.commands.setContent(value, { emitUpdate: false });
-  }, [editor, value]);
-  return <EditorContent editor={editor} className="rich-editor" />;
-}
-
 function Workspace({
   user,
   onLogout,
@@ -281,7 +250,7 @@ function Workspace({
   >("checking");
   const [selecting, setSelecting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [view, setView] = useState<"manuscript" | "knowledge" | "agent">(
+  const [view, setView] = useState<"manuscript" | "knowledge" | "agent" | "guide">(
     "manuscript",
   );
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -291,16 +260,18 @@ function Workspace({
   const [focusMode, setFocusMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [activeModel, setActiveModel] = useState("");
   const [provider, setProvider] = useState<string | null>(null);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
-  const closeOnboarding = useCallback(() => setOnboardingOpen(false), []);
+  const [startInGuide, setStartInGuide] = useState(false);
+  const closeOnboarding = useCallback(() => { setOnboardingOpen(false); setStartInGuide(false); }, []);
   const selection = useRef(0);
   const editRevision = useRef(0);
   const dirtyRef = useRef(false);
   const mutation = useRef(false);
   const refreshProvider = useCallback(() => {
-    void api<{ provider: string }>("/settings/ai")
-      .then(({ data }) => setProvider(data.provider))
+    void api<{ provider: string; chat_model: string }>("/settings/ai")
+      .then(({ data }) => { setProvider(data.provider); setActiveModel(data.chat_model); })
       .catch(() => setProvider(null));
   }, []);
   useEffect(() => {
@@ -827,6 +798,7 @@ function Workspace({
     }
   };
 
+  const savedLines = useMemo(() => savedParagraphs(versions.find(v => v.version_number === chapter?.current_version)), [versions, chapter?.current_version]);
   const versionLabel = useMemo(
     () =>
       chapter ? `版本 ${chapter.current_version}` : "未选择章节",
@@ -895,7 +867,7 @@ function Workspace({
             {provider === "mock"
               ? "演示模型"
               : provider
-                ? "模型已配置"
+                ? (activeModel === "default" && provider === "codex-cli" ? "Codex 默认模型" : activeModel || "模型已配置")
                 : "配置模型"}
           </button>
           <span className="user-label">{user.display_name || user.email}</span>
@@ -947,6 +919,9 @@ function Workspace({
                 <Plus size={15} />
               </button>
             </form>
+            <button type="button" className="text-button" onClick={() => {
+              if (canNavigate()) { setStartInGuide(true); setOnboardingOpen(true); }
+            }}>开新书，先聊灵感</button>
             <div className="project-list">
               {novels.map((item) => (
                 <button
@@ -982,6 +957,11 @@ function Workspace({
                 >
                   <Library size={17} />
                   知识与设定
+                </button>
+                <button className={view === "guide" ? "active" : ""}
+                  aria-current={view === "guide" ? "page" : undefined}
+                  onClick={() => setView("guide")}>
+                  <Sparkles size={17} /> 陪我理故事
                 </button>
                 <button
                   className={view === "agent" ? "active" : ""}
@@ -1143,29 +1123,28 @@ function Workspace({
                         </span>
                       </div>
                       <div className="manuscript-page">
-                        {mode === "rich" ? (
-                          <RichEditor
-                            value={richContent}
-                            onChange={(value) => {
-                              setRichContent(value);
-                              setDocumentDirty(true);
-                              setNotice("");
-                            }}
-                          />
-                        ) : (
-                          <textarea
-                            className="markdown-editor"
-                            aria-label="Markdown 源码"
-                            value={markdown}
-                            onChange={(event) => {
-                              setMarkdown(event.target.value);
-                              setDocumentDirty(true);
-                              setNotice("");
-                            }}
-                            placeholder="从第一句话开始……"
-                            spellCheck={false}
-                          />
-                        )}
+                        <ManuscriptEditor
+                          key={`${chapter.id}:${mode}`}
+                          mode={mode}
+                          richContent={richContent}
+                          markdown={markdown}
+                          novelId={novel.id}
+                          chapterId={chapter.id}
+                          version={chapter.current_version}
+                          savedLines={savedLines}
+                          dirty={dirty}
+                          demo={provider === "mock"}
+                          onRichChange={(value) => {
+                            setRichContent(value);
+                            setDocumentDirty(true);
+                            setNotice("");
+                          }}
+                          onMarkdownChange={(value) => {
+                            setMarkdown(value);
+                            setDocumentDirty(true);
+                            setNotice("");
+                          }}
+                        />
                       </div>
                       <footer className="editor-bottomline">
                         <span>
@@ -1327,6 +1306,9 @@ function Workspace({
                 </div>
               )}
             </section>
+          ) : view === "guide" ? (
+            <BookStoryGuide key={novel.id} novelId={novel.id} premise={novel.premise} chapterId={chapter?.id}
+              chapter={chapter && !selecting ? [chapter.title, (mode === "rich" ? serializeMarkdown(richContent) : markdown).slice(-3100)].join("\n") : undefined} />
           ) : view === "knowledge" ? (
             <KnowledgeWorkspace key={novel.id} novelId={novel.id} />
           ) : (
@@ -1496,8 +1478,11 @@ function Workspace({
       )}
       <ProjectOnboarding
         open={onboardingOpen}
+        startInGuide={startInGuide}
+        initialTitle={newTitle}
         onClose={closeOnboarding}
         onCreated={(created) => {
+          setNewTitle("");
           setNovels((items) => [
             created,
             ...items.filter((item) => item.id !== created.id),

@@ -8,6 +8,56 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /settings/ai:
+    get:
+      summary: Read the active or selected author's model profile with masked credentials
+      parameters:
+        - { in: query, name: provider, schema: { $ref: "#/components/schemas/ModelProvider" } }
+      responses:
+        "200": { description: Model settings and api_key_configured }
+    patch:
+      summary: Save and activate a model profile
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelSettingsPatch" }
+      responses:
+        "200": { description: Active model settings with masked credentials }
+        "409": { $ref: "#/components/responses/Problem" }
+  /settings/ai/models:
+    post:
+      summary: Discover models with the current form values without saving
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelSettingsPatch" }
+      responses:
+        "200":
+          description: Model IDs from the chosen provider
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { models: { type: array, items: { type: string } } }
+        "502": { $ref: "#/components/responses/Problem" }
+  /settings/ai/test:
+    post:
+      summary: Test a draft profile or the saved active connection
+      parameters:
+        - { $ref: "#/components/parameters/CsrfToken" }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelSettingsPatch" }
+      responses:
+        "200": { description: Successful test with the provider and model ID }
+        "502": { $ref: "#/components/responses/Problem" }
   /auth/register:
     post:
       security: []
@@ -828,6 +878,239 @@ paths:
                 properties:
                   generation_id: { type: string, format: uuid }
                   status: { type: string, enum: [queued] }
+  /novels/{novel_id}/ai/generations/edit-selection:
+    parameters:
+      - $ref: "#/components/parameters/NovelId"
+    post:
+      summary: Generate a replacement for selected manuscript text
+      description: Sends the selected text and author instructions to the configured model without modifying the manuscript.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [chapter_id, selected_text, instructions]
+              properties:
+                chapter_id: { type: string, format: uuid }
+                position: { $ref: "#/components/schemas/Position" }
+                selected_text: { type: string, minLength: 1, maxLength: 8000 }
+                instructions: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "200":
+          description: A suggested replacement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [replacement]
+                properties:
+                  replacement: { type: string }
+        "404": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /novels/{novel_id}/memory/files:
+    get:
+      tags:
+      - manuscript-memory
+      summary: Files
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          $ref: '#/components/responses/Problem'
+  /novels/{novel_id}/chapters/{chapter_id}/memory/at:
+    post:
+      tags:
+      - manuscript-memory
+      summary: At
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      - name: chapter_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Chapter Id
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Position'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          $ref: '#/components/responses/Problem'
+  /novels/{novel_id}/chapters/{chapter_id}/memory/suggest:
+    post:
+      tags:
+      - manuscript-memory
+      summary: Suggest
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      - name: chapter_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Chapter Id
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Anchor'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          $ref: '#/components/responses/Problem'
+  /novels/{novel_id}/chapters/{chapter_id}/memory/entries:
+    post:
+      tags:
+      - manuscript-memory
+      summary: Capture
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      - name: chapter_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Chapter Id
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Capture'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /story-guide/prompt:
+    post:
+      tags:
+      - story-guide
+      summary: Ask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromptContext'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromptReply'
+        '422':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - $ref: '#/components/parameters/CsrfToken'
+  /novels/{novel_id}/story-guide:
+    get:
+      tags:
+      - story-guide
+      summary: Read
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryGuide'
+        '422':
+          $ref: '#/components/responses/Problem'
+    patch:
+      tags:
+      - story-guide
+      summary: Save
+      parameters:
+      - name: novel_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Novel Id
+      - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoryGuide'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryGuide'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     sessionCookie:
@@ -888,6 +1171,238 @@ components:
     NotFound:
       description: Resource not found
   schemas:
+    ModelProvider:
+      type: string
+      enum: [mock, codex-cli, deepseek, ollama, openai-compatible]
+    ModelSettingsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        provider: { $ref: "#/components/schemas/ModelProvider" }
+        chat_model: { type: string, minLength: 1, maxLength: 200 }
+        embedding_model: { type: string, maxLength: 200 }
+        base_url: { type: string, maxLength: 2000 }
+        timeout_seconds: { type: number, minimum: 1, maximum: 120 }
+        api_key: { type: string, writeOnly: true, maxLength: 4000 }
+    Anchor:
+      properties:
+        position:
+          $ref: '#/components/schemas/Position'
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - position
+      - text
+      title: Anchor
+    Capture:
+      properties:
+        kind:
+          type: string
+          enum:
+          - book
+          - character
+          - chapter
+          - event
+          - thread
+          title: Kind
+        subject:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Subject
+        value:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Value
+        paragraph:
+          type: integer
+          minimum: 1.0
+          title: Paragraph
+        version:
+          type: integer
+          minimum: 1.0
+          title: Version
+        position:
+          $ref: '#/components/schemas/Position'
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - kind
+      - subject
+      - value
+      - paragraph
+      - version
+      - position
+      - text
+      title: Capture
+    Position:
+      properties:
+        stable_before: { type: integer, default: 0, minimum: 0, maximum: 1000000 }
+        stable_digest: { type: [string, "null"], pattern: "^[a-f0-9]{64}$" }
+        before:
+          type: integer
+          maximum: 1000000.0
+          minimum: 0.0
+          title: Before
+        digest:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Digest
+        nearby:
+          type: string
+          maxLength: 2000
+          title: Nearby
+          default: ''
+      type: object
+      required:
+      - before
+      - digest
+      title: Position
+    PromptContext:
+      properties:
+        novel_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Novel Id
+        chapter_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Chapter Id
+        topic:
+          type: string
+          enum:
+          - seed
+          - interest
+          - cause
+          - arc
+          - opening
+          - next
+          title: Topic
+        notes:
+          items:
+            $ref: '#/components/schemas/StoryNote'
+          type: array
+          maxItems: 24
+          title: Notes
+        premise:
+          type: string
+          maxLength: 2000
+          title: Premise
+          default: ''
+        chapter_excerpt:
+          type: string
+          maxLength: 3500
+          title: Chapter Excerpt
+          default: ''
+        thought:
+          type: string
+          maxLength: 3000
+          title: Thought
+          default: ''
+        previous_question:
+          type: string
+          maxLength: 500
+          title: Previous Question
+          default: ''
+      type: object
+      required:
+      - topic
+      title: PromptContext
+    PromptReply:
+      properties:
+        mode:
+          type: string
+          title: Mode
+        suggestion:
+          anyOf:
+          - $ref: '#/components/schemas/Suggestion'
+          - type: 'null'
+      type: object
+      required:
+      - mode
+      title: PromptReply
+    StoryGuide:
+      properties:
+        revision:
+          type: integer
+          minimum: 0.0
+          title: Revision
+          default: 0
+        notes:
+          items:
+            $ref: '#/components/schemas/StoryNote'
+          type: array
+          maxItems: 300
+          title: Notes
+      type: object
+      title: StoryGuide
+    StoryNote:
+      properties:
+        topic:
+          type: string
+          enum:
+          - seed
+          - interest
+          - cause
+          - arc
+          - opening
+          - next
+          title: Topic
+        question:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Question
+        answer:
+          type: string
+          maxLength: 3000
+          minLength: 1
+          title: Answer
+        origin:
+          type: string
+          enum:
+          - author
+          - suggestion
+          title: Origin
+        review:
+          type: boolean
+          title: Review
+          default: false
+      type: object
+      required:
+      - topic
+      - question
+      - answer
+      - origin
+      title: StoryNote
+    Suggestion:
+      properties:
+        question:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Question
+        choices:
+          items:
+            type: string
+          type: array
+          maxItems: 3
+          minItems: 2
+          title: Choices
+      type: object
+      required:
+      - question
+      - choices
+      title: Suggestion
     User:
       type: object
       required: [id, email]
@@ -937,6 +1452,7 @@ components:
       type: object
       required: [title]
       properties:
+        story_guide: { $ref: "#/components/schemas/StoryGuide" }
         title: { type: string, minLength: 1, maxLength: 200 }
         language: { type: string, default: zh-CN }
         genre:

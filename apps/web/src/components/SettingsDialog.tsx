@@ -58,6 +58,8 @@ export function SettingsDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<"model" | "mcp">("model");
   const [settings, setSettings] = useState<AISettings>(defaults);
+  const [activeProvider, setActiveProvider] = useState("mock");
+  const [models, setModels] = useState<string[]>([]);
   const [apiKey, setApiKey] = useState("");
   const [servers, setServers] = useState<Server[]>([]);
   const [loading, setLoading] = useState(true);
@@ -125,6 +127,7 @@ export function SettingsDialog({
       .then(([ai, mcp]) => {
         if (active) {
           setSettings(ai.data);
+          setActiveProvider(ai.data.provider);
           setServers(mcp.data);
           setInitialized(true);
         }
@@ -151,6 +154,31 @@ export function SettingsDialog({
       setBusy(false);
     }
   };
+  const loadModels = async (profile: AISettings, key: string) => {
+    const { data } = await api<{ models: string[] }>("/settings/ai/models", {
+      method: "POST", headers: csrfHeaders(), body: JSON.stringify({
+        provider: profile.provider, base_url: profile.base_url,
+        ...(key ? { api_key: key } : {}),
+      }),
+    });
+    const ids = data.models;
+    setModels(ids);
+    if (ids.length === 0) {
+      setNotice("服务尚未列出模型。请先部署模型，或手动输入模型 ID。");
+    } else if (!profile.chat_model) {
+      const first = ids.find(id => profile.provider === "ollama" && /gemma/i.test(id)) || ids[0];
+      setSettings(current => ({ ...current, chat_model: first }));
+    }
+  };
+  const selectProvider = (provider: string) => void runAction(async () => {
+    const { data } = await api<AISettings>(`/settings/ai?provider=${encodeURIComponent(provider)}`);
+    setSettings(data);
+    setApiKey("");
+    setModels([]);
+    if (provider === "codex-cli" || provider === "ollama") await loadModels(data, "");
+  });
+  const usesKey = !["codex-cli", "ollama"].includes(settings.provider);
+  const hasEndpoint = !["deepseek", "codex-cli"].includes(settings.provider);
   const saveModel = (event: FormEvent) => {
     event.preventDefault();
     void runAction(async () => {
@@ -166,7 +194,8 @@ export function SettingsDialog({
       });
       setSettings(data);
       setApiKey("");
-      setNotice("模型设置已保存到本地。");
+      setActiveProvider(data.provider);
+      setNotice("已保存，下一次写作请求将使用此模型。");
       onSaved();
     });
   };
@@ -174,10 +203,13 @@ export function SettingsDialog({
     void runAction(async () => {
       const { data } = await api<{ ok: boolean; message: string }>(
         "/settings/ai/test",
-        { method: "POST", headers: csrfHeaders() },
+        { method: "POST", headers: csrfHeaders(), body: JSON.stringify({
+          provider: settings.provider, base_url: settings.base_url, chat_model: settings.chat_model,
+          timeout_seconds: settings.timeout_seconds, ...(apiKey ? { api_key: apiKey } : {}),
+        }) },
       );
       if (!data.ok) throw new Error(data.message);
-      setNotice(data.message || "连接成功。");
+      setNotice(`连接成功 · ${settings.chat_model}`);
     });
   const clearKey = () =>
     void runAction(async () => {
@@ -358,7 +390,7 @@ export function SettingsDialog({
             </div>
           ) : tab === "model" ? (
             <form className="settings-form" onSubmit={saveModel}>
-              <div
+              <fieldset className="guide-controls" disabled={busy}><div
                 className={`info-card ${settings.provider === "mock" ? "demo-info" : ""}`}
               >
                 <ShieldCheck size={20} />
@@ -366,43 +398,60 @@ export function SettingsDialog({
                   <strong>
                     {settings.provider === "mock"
                       ? "演示模型 · 流程测试模式"
-                      : "凭据保存在本地服务"}
+                      : settings.provider === "codex-cli" ? "使用本机 Codex 登录" : settings.provider === "ollama" ? "连接本机模型服务" : "凭据保存在本地服务"}
                   </strong>
                   <p>
                     {settings.provider === "mock"
                       ? "当前回复为固定测试输出。连接模型服务后可进行真实生成。"
-                      : "已保存的密钥不会回传界面。留空表示保留现有密钥。"}
+                      : usesKey ? "已保存的密钥不会回传界面。留空表示保留该服务的密钥。" : "保存后，构思追问、正文生成和划词修改会使用所选模型。"}
                   </p>
                 </div>
               </div>
               <label>
                 服务提供方
                 <select
+                  disabled={busy}
                   value={settings.provider}
                   onChange={(event) =>
-                    setSettings({ ...settings, provider: event.target.value })
+                    selectProvider(event.target.value)
                   }
                 >
                   <option value="mock">演示模型 · 固定输出</option>
-                  <option value="openai-compatible">OpenAI 兼容服务</option>
+                  <option value="codex-cli">本机 Codex CLI</option>
+                  <option value="deepseek">DeepSeek 官方 API</option>
+                  <option value="ollama">本地模型 · Ollama / Gemma</option>
+                  <option value="openai-compatible">OpenAI 兼容服务 / 中转站</option>
                 </select>
               </label>
-              <label>
+              {settings.provider === "codex-cli" && <p className="field-hint">复用本机 Codex 登录。模型由 Codex 服务运行；default 使用 CLI 默认模型。</p>}
+              {settings.provider === "ollama" && <p className="field-hint">启动 Ollama 并下载 Gemma 后即可选择已安装模型。其他本地兼容服务可修改地址。</p>}
+              {hasEndpoint && <label>
                 服务地址
                 <input
                   type="url"
                   value={settings.base_url}
                   placeholder="https://api.example.com/v1"
                   onChange={(event) =>
-                    setSettings({ ...settings, base_url: event.target.value })
+                    { setSettings({ ...settings, base_url: event.target.value }); setModels([]); setApiKey(""); }
                   }
                 />
-              </label>
+              </label>}
+              {settings.provider !== "mock" && <div className="guide-actions">
+                <button type="button" className="secondary" disabled={busy}
+                  onClick={() => void runAction(() => loadModels(settings, apiKey))}>读取模型列表</button>
+                {models.length > 0 && <label>可选模型<select disabled={busy}
+                  value={models.includes(settings.chat_model) ? settings.chat_model : ""}
+                  onChange={event => setSettings({ ...settings, chat_model: event.target.value })}>
+                  <option value="" disabled>选择模型</option>
+                  {models.map(id => <option key={id} value={id}>{id}</option>)}
+                </select></label>}
+              </div>}
               <div className="form-columns">
                 <label>
                   对话模型
                   <input
                     required
+                    placeholder="可直接填写模型 ID"
                     value={settings.chat_model}
                     onChange={(event) =>
                       setSettings({
@@ -412,10 +461,10 @@ export function SettingsDialog({
                     }
                   />
                 </label>
-                <label>
+                {hasEndpoint && <label>
                   嵌入模型
                   <input
-                    required
+                    placeholder="可选，留空使用文本检索"
                     value={settings.embedding_model}
                     onChange={(event) =>
                       setSettings({
@@ -424,9 +473,9 @@ export function SettingsDialog({
                       })
                     }
                   />
-                </label>
+                </label>}
               </div>
-              <label>
+              {usesKey && <label>
                 API 密钥{" "}
                 <span className="muted">
                   {settings.api_key_configured
@@ -444,8 +493,8 @@ export function SettingsDialog({
                   }
                   onChange={(event) => setApiKey(event.target.value)}
                 />
-              </label>
-              {settings.api_key_configured && (
+              </label>}
+              {usesKey && settings.api_key_configured && activeProvider === settings.provider && (
                 <button
                   type="button"
                   className="text-button clear-key"
@@ -474,15 +523,16 @@ export function SettingsDialog({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || !settings.chat_model}
                   onClick={testModel}
                 >
-                  测试已保存连接
+                  测试当前连接
                 </button>
                 <button className="primary" disabled={busy}>
                   <Check size={15} /> 保存模型设置
                 </button>
               </div>
+              </fieldset>
             </form>
           ) : (
             <section>

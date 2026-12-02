@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from novelforge.ai.analysis_models import ChapterAnalysis
 from novelforge.ai.analysis_proposal_models import AnalysisProposal
-from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.factory import create_chat_provider, embedding_for
 from novelforge.ai.local_config import effective_settings
 from novelforge.ai.providers import ChatMessage, ProviderError
 from novelforge.errors import Problem
@@ -60,7 +60,7 @@ def analyze_chapter_version(
         chapter = db.scalar(
             select(Chapter).where(Chapter.novel_id == novel_id, Chapter.id == version.chapter_id)
         )
-        if chapter is not None and hasattr(provider, "embed"):
+        if chapter is not None:
             try:
                 ingest_source(
                     db,
@@ -73,7 +73,7 @@ def analyze_chapter_version(
                         content=version.plain_text,
                         visibility=KnowledgeVisibility.APPROVED,
                     ),
-                    provider,
+                    embedding_for(provider, settings),
                     embedding_model=settings.ai_embedding_model,
                 )
             except Problem as error:

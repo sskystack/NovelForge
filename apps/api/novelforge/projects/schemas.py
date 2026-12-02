@@ -4,9 +4,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from novelforge.projects.models import NovelStatus
+from novelforge.projects.story_notes import StoryGuide
 
 
 class NovelCreate(BaseModel):
+    story_guide: StoryGuide | None = None
     title: str = Field(min_length=1, max_length=200)
     language: str = Field(default="zh-CN", min_length=2, max_length=32)
     genre: list[str] = Field(default_factory=list, max_length=30)

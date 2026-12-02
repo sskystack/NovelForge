@@ -17,6 +17,8 @@ from novelforge.canon.models import (
 from novelforge.errors import Problem
 from novelforge.knowledge.service import search_knowledge
 from novelforge.planning.models import Chapter, ChapterVersion, OutlineNode
+from novelforge.projects.memory import BookMemory
+from novelforge.projects.models import Novel
 
 
 def _estimate_tokens(text: str) -> int:
@@ -83,6 +85,15 @@ def compile_context(
             }
         )
 
+    novel = db.get(Novel, novel_id)
+    memory = BookMemory(db, novel)
+    at_end = memory.packet(chapter, memory.end_position(chapter))
+    for fact in at_end["facts"]:
+        add("confirmed_memory", chapter.id, f"{fact['subject']}：{fact['value']}",
+            {"source": fact["source"], "category": fact["kind"]})
+    for intent in at_end["author_intent"]:
+        if intent:
+            add("author_intent", novel_id, "作者构思（规划）：" + intent)
     if chapter.outline_node_id:
         outline = db.scalar(
             select(OutlineNode).where(
@@ -204,6 +215,8 @@ def compile_context(
         )
 
     if query:
+        current_index = next(i for i, c in enumerate(memory.chapters) if c.id == chapter_id)
+        allowed = {c.id: c.current_version for c in memory.chapters[:current_index + 1]}
         for hit in search_knowledge(
             db,
             novel_id,
@@ -212,6 +225,16 @@ def compile_context(
             embedding_provider=embedding_provider,
             embedding_model=embedding_model,
         ):
+            if hit["source_type"] == "chapter_version":
+                source = db.get(ChapterVersion, UUID(str(hit["source_id"])))
+                if not source or source.novel_id != novel_id:
+                    continue
+                if allowed.get(source.chapter_id) != source.version_number:
+                    continue
+            if hit["source_type"] == "story_event":
+                source = db.get(StoryEvent, UUID(str(hit["source_id"])))
+                if not source or story_order is None or source.story_order > story_order:
+                    continue
             add(
                 "retrieved_prose",
                 UUID(hit["chunk_id"]),
@@ -230,6 +253,8 @@ def compile_context(
 
     # Stable priority order makes output deterministic and keeps primary facts ahead of prose.
     priority = {
+        "confirmed_memory": 0,
+        "author_intent": 1,
         "outline": 0,
         "current_chapter": 1,
         "canon_world_rule": 2,

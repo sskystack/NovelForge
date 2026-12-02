@@ -231,6 +231,26 @@ describe("Local model and MCP settings", () => {
           (String(input).endsWith("/settings/ai") ? json(settings) : json([])),
       );
 
+  it("selects a discovered local Gemma and tests the unsaved choice", async () => {
+    const profile = { ...settings, provider: "ollama", base_url: "http://127.0.0.1:11434/v1",
+      chat_model: "", embedding_model: "", api_key_configured: false };
+    const fetchMock = setup(url => {
+      if (url.endsWith("?provider=ollama")) return json(profile);
+      if (url.endsWith("/models")) return json({ models: ["other-model", "gemma:small", "gemma:large"] });
+      if (url.endsWith("/test")) return json({ ok: true });
+    });
+    render(<SettingsDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("服务提供方"), { target: { value: "ollama" } });
+    const select = await screen.findByLabelText("可选模型") as HTMLSelectElement;
+    expect(select.value).toBe("gemma:small");
+    fireEvent.change(select, { target: { value: "gemma:large" } });
+    fireEvent.click(screen.getByRole("button", { name: "测试当前连接" }));
+    expect(await screen.findByText("连接成功 · gemma:large")).toBeTruthy();
+    const req = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/test"));
+    expect(JSON.parse(String(req?.[1]?.body))).toMatchObject({ provider: "ollama", chat_model: "gemma:large" });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  });
+
   it("reads masked settings and never overwrites a key when the key field is blank", async () => {
     const fetchMock = setup();
     render(<SettingsDialog onClose={vi.fn()} onSaved={vi.fn()} />);

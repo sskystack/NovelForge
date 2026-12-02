@@ -3,10 +3,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from novelforge.ai.generation_schemas import GenerationAccept, GenerationCreate, GenerationRead
+from novelforge.ai.generation_schemas import (
+    GenerationAccept,
+    GenerationCreate,
+    GenerationRead,
+    SelectionEditCreate,
+    SelectionEditRead,
+)
 from novelforge.ai.generation_service import (
     accept_generation,
     cancel_generation,
+    edit_selection,
     get_generation,
     start_generation,
 )
@@ -17,6 +24,18 @@ from novelforge.projects.service import get_novel
 from novelforge.settings import Settings
 
 router = APIRouter(prefix="/novels/{novel_id}/ai/generations", tags=["ai-generations"])
+
+
+@router.post("/edit-selection", response_model=SelectionEditRead)
+def post_edit_selection(
+    novel_id: UUID,
+    payload: SelectionEditCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    _csrf: None = Depends(require_csrf),
+):
+    return edit_selection(db, user, novel_id, payload, settings)
 
 
 @router.post("", response_model=GenerationRead, status_code=status.HTTP_202_ACCEPTED)

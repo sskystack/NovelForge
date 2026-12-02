@@ -6,12 +6,16 @@ from sqlalchemy.orm import Session
 from novelforge.database import utc_now
 from novelforge.errors import Problem
 from novelforge.identity.models import User
+from novelforge.projects.memory import new_memory
 from novelforge.projects.models import Novel, NovelStatus
 from novelforge.projects.schemas import NovelCreate, NovelUpdate
 
 
 def create_novel(db: Session, owner: User, payload: NovelCreate) -> Novel:
-    novel = Novel(owner=owner, **payload.model_dump())
+    settings = {"memory": new_memory()}
+    if payload.story_guide is not None:
+        settings["story_guide"] = {**payload.story_guide.model_dump(), "revision": 1}
+    novel = Novel(owner=owner, settings=settings, **payload.model_dump(exclude={"story_guide"}))
     db.add(novel)
     db.commit()
     db.refresh(novel)

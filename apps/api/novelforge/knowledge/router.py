@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.factory import create_chat_provider, embedding_for
 from novelforge.ai.local_config import effective_settings
 from novelforge.ai.providers import EmbeddingProvider
 from novelforge.database import get_db
@@ -21,8 +21,8 @@ from novelforge.settings import Settings
 router = APIRouter(prefix="/novels/{novel_id}/knowledge", tags=["knowledge"])
 
 
-def _embedding_provider(settings: Settings) -> EmbeddingProvider:
-    return create_chat_provider(settings)  # Both configured providers implement embed.
+def _embedding_provider(settings: Settings) -> EmbeddingProvider | None:
+    return embedding_for(create_chat_provider(settings), settings)
 
 
 @router.get("/search")

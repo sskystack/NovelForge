@@ -16,6 +16,8 @@ from novelforge.ai.context_router import router as context_router
 from novelforge.ai.generation_router import router as generation_router
 from novelforge.ai.local_config import router as local_config_router
 from novelforge.ai.mcp_gateway import router as mcp_router
+from novelforge.ai.memory_router import router as memory_router
+from novelforge.ai.story_guide import router as story_guide_router
 from novelforge.ai.tool_router import router as tool_router
 from novelforge.canon.revision_router import router as revision_router
 from novelforge.canon.router import router as canon_router
@@ -113,6 +115,8 @@ def create_app(settings: Settings | None = None, engine=None) -> FastAPI:
     application.include_router(agent_router, prefix="/api/v1")
     application.include_router(local_config_router, prefix="/api/v1")
     application.include_router(mcp_router, prefix="/api/v1")
+    application.include_router(memory_router, prefix="/api/v1")
+    application.include_router(story_guide_router, prefix="/api/v1")
     application.include_router(projects_router, prefix="/api/v1")
     application.include_router(canon_router, prefix="/api/v1")
     application.include_router(consistency_router, prefix="/api/v1")

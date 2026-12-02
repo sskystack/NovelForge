@@ -4,6 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from novelforge.ai.generation_models import GenerationStatus, TaskProfile
+from novelforge.projects.memory import Position
 
 
 class GenerationCreate(BaseModel):
@@ -34,3 +35,15 @@ class GenerationRead(BaseModel):
 
 class GenerationAccept(BaseModel):
     expected_version: int = Field(ge=0)
+
+
+class SelectionEditCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    chapter_id: UUID
+    position: Position | None = None
+    selected_text: str = Field(min_length=1, max_length=8_000)
+    instructions: str = Field(min_length=1, max_length=2_000)
+
+
+class SelectionEditRead(BaseModel):
+    replacement: str

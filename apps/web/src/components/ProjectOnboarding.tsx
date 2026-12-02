@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import { ArrowRight, BookOpen, Check, LoaderCircle, X } from "lucide-react";
 import { api, csrfHeaders } from "../api";
 
+import { StoryGuidePanel, type Guide } from "./StoryGuide";
+
 type Novel = { id: string; title: string; premise: string; status: string };
 type Chapter = {
   id: string;
@@ -14,6 +16,8 @@ type Chapter = {
 };
 type Props = {
   open: boolean;
+  startInGuide?: boolean;
+  initialTitle?: string;
   onClose: () => void;
   onCreated: (novel: Novel, chapter?: Chapter) => void;
 };
@@ -22,14 +26,16 @@ export function ProjectOnboarding({ open, ...props }: Props) {
   return open ? <OnboardingForm {...props} /> : null;
 }
 
-function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
+function OnboardingForm({ onClose, onCreated, startInGuide = false, initialTitle = "" }: Omit<Props, "open">) {
   const dialog = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
   const savedNovel = useRef<Novel | null>(null);
   const callbacks = useRef({ onClose, onCreated });
   callbacks.current = { onClose, onCreated };
+  const [guiding, setGuiding] = useState(startInGuide);
+  const [guide, setGuide] = useState<Guide>({ revision: 0, notes: [] });
   const [step, setStep] = useState(0);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle);
   const [premise, setPremise] = useState("");
   const [genre, setGenre] = useState("");
   const [language, setLanguage] = useState("zh-CN");
@@ -115,6 +121,7 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
           method: "POST",
           headers: csrfHeaders(),
           body: JSON.stringify({
+            ...(guide.notes.length ? { story_guide: guide } : {}),
             title: title.trim(),
             premise: premise.trim(),
             genre: genres,
@@ -172,13 +179,13 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="onboarding-title"
-        aria-describedby="onboarding-description"
+        aria-describedby={guiding ? undefined : "onboarding-description"}
         tabIndex={-1}
         ref={dialog}
       >
         <header className="dialog-header">
           <div>
-            <p className="eyebrow">新建作品 · {step + 1} of 3</p>
+            <p className="eyebrow">新建作品 · {guiding ? "构思中" : `第 ${step + 1} 步，共 3 步`}</p>
             <h1 id="onboarding-title">新建作品</h1>
           </div>
           <button
@@ -192,7 +199,17 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
           </button>
         </header>
         <div className="dialog-content">
-          <form className="settings-form" onSubmit={advance} aria-busy={busy}><ol className="wizard-steps" aria-label="新建作品步骤">{["故事定位", "首章方向", "确认创建"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}>{index + 1} {label}</li>)}</ol>
+          {guiding ? <StoryGuidePanel guide={guide} premise={premise} save={async notes => {
+            const next = { revision: 0, notes };
+            setGuide(next);
+            return next;
+          }} finish={saved => {
+            setGuide(saved);
+            if (!title.trim()) setTitle("未命名故事");
+            if (!premise.trim()) setPremise(saved.notes.find(n => n.topic === "seed")?.answer ?? "");
+            if (!chapterGoal.trim()) setChapterGoal(saved.notes.find(n => n.topic === "opening")?.answer ?? "");
+            setGuiding(false);
+          }} /> : <form className="settings-form" onSubmit={advance} aria-busy={busy}><ol className="wizard-steps" aria-label="新建作品步骤">{["故事定位", "首章方向", "确认创建"].map((label, index) => <li key={label} aria-current={step === index ? "step" : undefined}>{index + 1} {label}</li>)}</ol>
             <p id="onboarding-description" className="muted small">
               {step === 0
                 ? "先给作品一个名称，写下一句话构思。其他内容可以边写边完善。"
@@ -202,6 +219,10 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
             </p>
             {step === 0 && (
               <>
+                <div className="guide-invitation">
+                  <div><strong>只有一点想法？</strong><p className="small muted">从一个画面聊起，理出你想写的第一场戏。</p></div>
+                  <button type="button" className="secondary" onClick={() => setGuiding(true)}>{guide.notes.length ? "继续理故事" : "陪我理故事"}</button>
+                </div>
                 <label>
                   作品名称
                   <input
@@ -304,6 +325,7 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
                   {genre.trim() && (
                     <p className="small muted">题材： {genre}</p>
                   )}
+                  <p className="small">{guide.notes.length > 0 && `随书保存 ${guide.notes.length} 条思路笔记`}</p>
                   <p className="small">
                     {createChapter
                       ? `首章：${chapterTitle.trim() || "第一章"}`
@@ -316,10 +338,9 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
                 <div className="info-card">
                   <BookOpen size={20} />
                   <div>
-                    <strong>从你的构思开始</strong>
+                    <strong>随书创建 6 份记忆文件</strong>
                     <p>
-                      将创建作品
-                      {createChapter ? "和空白章节" : ""}。不会调用模型，也不会自动批准任何设定。
+                      全书状态、人物状态、章节状态、事件时间线、伏笔与待解问题，以及段落索引。建书后可在「陪我理故事」中查看。
                     </p>
                   </div>
                 </div>
@@ -394,7 +415,7 @@ function OnboardingForm({ onClose, onCreated }: Omit<Props, "open">) {
                 暂时跳过第一章
               </button>
             )}
-          </form>
+          </form>}
         </div>
       </div>
     </div>

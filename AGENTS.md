@@ -32,6 +32,8 @@ This instruction supersedes historical Windows/Android/multi-platform plans in o
 
 ## Working and validation
 
+- Before delivering user-facing changes, have the documentation subagent verify the implemented workflows and update both README.md and README.zh-CN.md.
+
 - Coordinate file ownership when using multiple agents; do not undo another worker's changes.
 - Read the applicable skill before using it. Use Product Design/Figma/macOS build skills where
   they materially help; do not send private manuscripts to external design or model services.
