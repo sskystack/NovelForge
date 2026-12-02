@@ -25,6 +25,47 @@
 
 ---
 
+## UI preview
+
+### Start a book with a question
+
+Choose **开新书，先聊灵感** to open the story guide. Pick one of the suggested directions or describe the scene in your own words.
+
+<p align="center">
+  <img src="docs/assets/onboarding.webp" alt="New-book story guide showing a question, suggested answers and a field for the author’s own idea" width="100%" />
+</p>
+
+### Recall a change from an earlier paragraph
+
+In paragraph two, Xiaoman takes the brass key. With the cursor in paragraph three, **写到这里的记忆** shows who holds the key and cites the paragraph where it changed hands.
+
+<p align="center">
+  <img src="docs/assets/paragraph-memory.webp" alt="Paragraph three open in the manuscript, with a confirmed state change attributed to paragraph two" width="100%" />
+</p>
+
+### Choose a local Gemma model
+
+In **设置与连接 → 模型服务**, select the local Ollama provider. Choose a Gemma model from the list, then save the settings. This screenshot uses a simulated model list with `gemma3:4b` selected.
+
+<p align="center">
+  <img src="docs/assets/settings.webp" alt="Local Ollama provider in model settings with a Gemma model selected for chat" width="100%" />
+</p>
+
+<details>
+<summary><b>See the workspace in a smaller Mac window</b></summary>
+
+The layout has been checked at widths of 1440, 1100, and 900 pixels. At narrower widths, open the inspector explicitly while the manuscript scrolls independently.
+
+<p align="center">
+  <img src="docs/assets/compact.webp" alt="900-pixel Mac-window layout with the story inspector open" width="85%" />
+</p>
+
+</details>
+
+The app UI is primarily in Simplified Chinese. The smaller-window example and the version history, knowledge search and agent screenshots below show the earlier sidebar layout. [Figma designs](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) · [UI design notes](docs/UI_DESIGN.md)
+
+---
+
 ## Why NovelForge
 
 Long-form fiction accumulates more than chapters. Character histories, world rules, unresolved threads, and earlier drafts all shape what can happen next. When those details live across documents and chat windows, keeping them consistent takes work.
@@ -99,41 +140,6 @@ NovelForge currently acts as an **MCP client**. An MCP server exposing your libr
 - **Know where a request goes.** DeepSeek receives the writing context sent in an API request. The Codex CLI launches on your Mac and its model service receives the request. To run inference on your Mac, select a locally installed Gemma model on a local server. MCP tools can also send arguments to their configured servers.
 
 API keys entered in NovelForge and saved MCP credentials are masked in API responses and stored as plaintext in the permission-restricted local database. macOS Keychain storage for those credentials is still planned. Codex manages its own login separately. A configured stdio server runs with your OS privileges; the approval gateway is not an OS sandbox.
-
----
-
-## UI preview
-
-<details>
-<summary><b>More screens: project setup, model settings, and smaller Mac windows</b></summary>
-
-### Project setup
-
-The screenshot shows the three-step project wizard in 0.2.1. In the current source, the first step also offers **陪我理故事** for writers who want to explore an idea before filling in the form.
-
-<p align="center">
-  <img src="docs/assets/onboarding.webp" alt="Three-step new-project wizard" width="90%" />
-</p>
-
-### Model settings
-
-The screenshot shows the offline demo in the original 0.2.1 settings dialog. See **Connect a writing model** below for the current provider options.
-
-<p align="center">
-  <img src="docs/assets/settings.webp" alt="Demo model settings with no configured API key" width="90%" />
-</p>
-
-### Smaller Mac windows
-
-The layout has been checked at widths of 1440, 1100, and 900 pixels. At narrower widths, open the inspector explicitly while the manuscript scrolls independently.
-
-<p align="center">
-  <img src="docs/assets/compact.webp" alt="900-pixel Mac-window layout with the story inspector open" width="85%" />
-</p>
-
-The current app UI is primarily Simplified Chinese. This English README does not imply complete English UI localization. Editable designs: [Figma](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS); implementation notes: [UI design](docs/UI_DESIGN.md).
-
-</details>
 
 ---
 

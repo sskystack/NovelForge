@@ -25,6 +25,47 @@
 
 ---
 
+## 界面预览
+
+### 从一个问题开始构思新书
+
+点「开新书，先聊灵感」进入「陪我理故事」。可以选一个想继续聊的方向，也可以用自己的话写下脑海里的画面。
+
+<p align="center">
+  <img src="docs/assets/onboarding.webp" alt="新书的「陪我理故事」界面，显示一个问题、备选回答和自由输入框" width="100%" />
+</p>
+
+### 在第三段回看第二段发生的变化
+
+第二段里，小满拿走了铜钥匙。光标移到第三段时，正文下方的「写到这里的记忆」会显示钥匙在小满手里，并标出这条状态来自第二段。
+
+<p align="center">
+  <img src="docs/assets/paragraph-memory.webp" alt="书稿第三段及其下方的记忆面板，一条已确认状态标明来自第二段" width="100%" />
+</p>
+
+### 选择本机 Gemma 模型
+
+打开「设置与连接 → 模型服务」，选用本地 Ollama 服务，从列表选择 Gemma 对话模型，再保存设置。截图使用模拟的模型列表，选中的是 `gemma3:4b`。
+
+<p align="center">
+  <img src="docs/assets/settings.webp" alt="模型设置中的本地 Ollama 服务与选中的 Gemma 对话模型" width="100%" />
+</p>
+
+<details>
+<summary><b>查看较窄 Mac 窗口中的工作台</b></summary>
+
+已检查 1440、1100 和 900 像素宽度。较窄窗口中可按需打开检查器，正文区域独立滚动。
+
+<p align="center">
+  <img src="docs/assets/compact.webp" alt="900 像素 Mac 窗口中的故事检查器" width="85%" />
+</p>
+
+</details>
+
+应用界面目前以简体中文为主。小窗口示例及下方的版本历史、知识检索和创作助手截图保留了早期侧栏布局。[Figma 设计稿](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) · [UI 设计说明](docs/UI_DESIGN.md)
+
+---
+
 ## 为什么做 NovelForge
 
 写长篇小说，积累的不只是章节。人物经历、世界规则、尚未回收的线索和旧稿，都影响着下一幕能发生什么。这些资料散落在文档和聊天窗口里，保持一致就变成了额外工作。
@@ -99,41 +140,6 @@ NovelForge 当前是 **MCP 客户端**。向外提供小说资料的 MCP 服务�
 - **了解一次请求会把书稿发到哪里。** 使用 DeepSeek 时，选入的写作上下文会发给 DeepSeek。Codex CLI 在本机启动，由它连接的模型服务处理请求。如需在 Mac 上推理，可使用本机服务中已安装的 Gemma 模型。MCP 工具也可能将参数发送给对应服务。
 
 在 NovelForge 中填写的 API 密钥和保存的 MCP 凭据会在 API 响应中隐藏，并以明文保存在权限受限的本地数据库中。这些凭据尚未接入系统钥匙串。Codex 的登录凭据由 CLI 单独管理。配置的 stdio 服务以你的系统权限执行；工具审批网关不提供操作系统沙箱隔离。
-
----
-
-## 界面预览
-
-<details>
-<summary><b>展开查看更多：新建作品、模型设置与小尺寸 Mac 窗口</b></summary>
-
-### 新建作品
-
-下图为 0.2.1 的三步建书向导。当前源码在第一步增加了「陪我理故事」入口，可以先聊想法，再填写作品信息。
-
-<p align="center">
-  <img src="docs/assets/onboarding.webp" alt="三步新建作品向导" width="90%" />
-</p>
-
-### 模型设置
-
-下图展示原 0.2.1 设置界面中的离线演示。当前各模型的接入步骤见下文「连接写作模型」。
-
-<p align="center">
-  <img src="docs/assets/settings.webp" alt="演示模式的模型连接设置，未配置 API 密钥" width="90%" />
-</p>
-
-### 小尺寸 Mac 窗口
-
-已检查 1440、1100 和 900 像素宽度。较窄窗口中按需打开检查器，正文区域独立滚动。
-
-<p align="center">
-  <img src="docs/assets/compact.webp" alt="900 像素 Mac 窗口中的故事检查器" width="85%" />
-</p>
-
-应用界面目前以简体中文为主；英文 README 不代表已完成英文界面本地化。可编辑设计稿见 [Figma](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS)，实现记录见 [UI 设计文档](docs/UI_DESIGN.md)。
-
-</details>
 
 ---
 
