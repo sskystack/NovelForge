@@ -26,6 +26,7 @@ import {
   api,
   csrfHeaders,
   initializeApi,
+  isDesktop,
   request,
   setSessionToken,
 } from "./api";
@@ -34,6 +35,7 @@ import { AgentWorkspace } from "./components/AgentWorkspace";
 import { KnowledgeWorkspace } from "./components/KnowledgeWorkspace";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { BookStoryGuide } from "./components/StoryGuide";
+import { BookImport } from "./components/BookImport";
 import { ProjectOnboarding } from "./components/ProjectOnboarding";
 import { savedParagraphs } from "./components/memoryPosition";
 import { ManuscriptEditor } from "./components/ManuscriptEditor";
@@ -259,6 +261,7 @@ function Workspace({
   );
   const [focusMode, setFocusMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [activeModel, setActiveModel] = useState("");
   const [provider, setProvider] = useState<string | null>(null);
@@ -380,25 +383,31 @@ function Workspace({
   );
 
   const loadProject = useCallback(
-    async (selected: Novel) => {
+    async (selected: Novel, preferLast = false) => {
       const requestId = ++selection.current;
       setSelecting(true);
       setError("");
       try {
-        const result = await api<{ items: Chapter[] }>(
-          `/novels/${selected.id}/chapters?limit=100`,
-        );
-        if (requestId !== selection.current) return;
+        const items: Chapter[] = [];
+        let cursor: string | null = null;
+        do {
+          const path: string = `/novels/${selected.id}/chapters?limit=100` +
+            (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
+          const page = await api<{ items: Chapter[]; next_cursor: string | null }>(path);
+          if (requestId !== selection.current) return;
+          items.push(...page.data.items);
+          cursor = page.data.next_cursor;
+        } while (cursor);
         setNovel(selected);
         setChapter(null);
         setVersions([]);
-        setChapters(result.data.items);
+        setChapters(items);
         setGeneration(null);
         setAnalysis(null);
         setAnalysisProposals([]);
         setBusyAI(false);
-        if (result.data.items[0])
-          await loadChapterFor(selected, result.data.items[0], requestId);
+        const target = items[preferLast ? items.length - 1 : 0];
+        if (target) await loadChapterFor(selected, target, requestId);
         else {
           setEtag("");
           setRichContent({ type: "doc", content: [] });
@@ -922,6 +931,9 @@ function Workspace({
             <button type="button" className="text-button" onClick={() => {
               if (canNavigate()) { setStartInGuide(true); setOnboardingOpen(true); }
             }}>开新书，先聊灵感</button>
+            <button type="button" className="text-button" onClick={() => {
+              if (canNavigate()) setImportOpen(true);
+            }}>导入书稿 / 参考书构思</button>
             <div className="project-list">
               {novels.map((item) => (
                 <button
@@ -1476,6 +1488,13 @@ function Workspace({
       {settingsOpen && (
         <SettingsDialog onClose={closeSettings} onSaved={refreshProvider} />
       )}
+      {importOpen && <BookImport onClose={() => setImportOpen(false)} onCreated={(created) => {
+        setImportOpen(false);
+        setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+        setView("manuscript");
+        setFocusMode(false);
+        void loadProject(created, true);
+      }} />}
       <ProjectOnboarding
         open={onboardingOpen}
         startInGuide={startInGuide}
@@ -1504,7 +1523,14 @@ export function App() {
   useEffect(() => {
     let active = true;
     initializeApi(attempt > 0)
-      .then(() => api<User>("/auth/me"))
+      .then(async () => {
+        if (!isDesktop()) return api<User>("/auth/me");
+        const result = await api<User>("/auth/local", { method: "POST" });
+        setSessionToken(
+          result.response.headers.get("X-NovelForge-Session") || "",
+        );
+        return result;
+      })
       .then((result) => {
         if (active) setUser(result.data);
       })

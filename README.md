@@ -85,6 +85,7 @@ You write the story and approve its facts. The assistant helps retrieve context,
 
 - **Write in rich text or Markdown.** Navigate projects and chapters, enter focus mode, and save with `⌘S`.
 - **Start with an image or a line of dialogue.** The optional story guide asks one question at a time. Carry your notes into the three-step project wizard, or go straight to the wizard if you already have a premise.
+- **Bring an existing book to the desk.** Import a TXT or Markdown manuscript to continue it with chapter summaries and story memory, or use it as a reference for a new story. [Manuscript import](#start-from-an-existing-manuscript)
 - **Keep every saved revision.** Inspect chapter history; restoring creates a new version. Unsaved-change guards and version checks help prevent accidental overwrites.
 - **Revise a passage in place.** Select text in either editor, choose **AI 编辑选中文字**, and describe the change. Compare the suggestion with the original and choose **替换选区** to update the draft. Save to create a version. For a whole-chapter generation preview, **采纳为新版本** creates the version directly.
 
@@ -190,10 +191,21 @@ Choose **读取模型列表** to fetch the available IDs, or type one directly i
 
 ### Your first story
 
-1. Create a local account. Choose **开新书，先聊灵感** in the sidebar to start without a title. Pick a direction, answer in your own words, or skip a question. If a suggestion feels wrong, say why and choose **请 AI 换个角度问** to record your answer and explore the same topic from another angle. Choose **带着这些想法去建书**, review the premise and optional first chapter, then create the project to save its notes.
+1. Open the Mac app to enter your local workspace. Choose **开新书，先聊灵感** in the sidebar to start without a title. Pick a direction, answer in your own words, or skip a question. If a suggestion feels wrong, say why and choose **请 AI 换个角度问** to record your answer and explore the same topic from another angle. Choose **带着这些想法去建书**, review the premise and optional first chapter, then create the project to save its notes.
 2. To resume an existing book, open **陪我理故事**. Choose a topic such as **接下来的发展** (what happens next). To include the selected chapter’s ending in follow-ups, check **追问时参考当前章末尾**. Revisit an answer under **我的思路笔记**. Changing an earlier answer flags later notes for review.
 3. The default demo uses built-in questions without a model key. Connect a writing model under **设置与连接** for personalized follow-ups. Recording an answer and continuing, or choosing **请 AI 换个角度问**, can then send your premise, relevant notes and current input to that provider. Opting into chapter context also includes the chapter ending and its memory.
 4. Write and save a chapter in **书稿**. Use paragraph memory to track changes, **知识与设定** to add reference text, and **创作助手** to inspect sources and approve proposed actions.
+
+### Start from an existing manuscript
+
+1. Connect a writing model under **设置与连接**, then open **导入书稿 / 参考书构思** in the sidebar. Choose an import mode, enter the book title and paste the text or select a UTF-8 `.txt`, `.md` or `.markdown` file (up to 2,000,000 characters).
+2. Check the chapter headings. NovelForge recognizes lines such as `第一章 归来`, `Chapter 2` and Markdown headings from `#` through `###`. With no recognized headings, the manuscript becomes one chapter.
+3. Choose **分析书稿**. NovelForge sends the manuscript to the selected model in reading order, in batches. Review its plot summary, setting, character states, unresolved threads and chapter summaries. The book is added to your library when you confirm creation.
+
+| What you want to do | What the new book contains |
+| --- | --- |
+| **续写已有书稿** (continue your manuscript) | Choose **导入并创建续写** to keep the original text and chapter summaries in order and add a blank chapter at the end. You can refer to the imported character states and open threads as you continue writing. |
+| **参考书稿构思新作** (use a book as a reference) | The model proposes two or three new story directions. Pick one and choose **创建原创作品**. The new book has the selected title, premise and setting, and opens with a blank first chapter. |
 
 ---
 

@@ -4,6 +4,8 @@ from starlette.testclient import TestClient
 
 from novelforge.identity.models import AuthSession, User
 from novelforge.identity.security import hash_session_token, password_hasher
+from novelforge.main import create_app
+from novelforge.projects.models import Novel
 from novelforge.settings import Settings
 
 ORIGIN = "http://localhost:5173"
@@ -208,3 +210,47 @@ def test_auth_rejects_untrusted_origin(client: TestClient) -> None:
 def test_cookie_secure_setting_defaults_to_local_development() -> None:
     assert Settings(_env_file=None).session_cookie_secure is False
     assert Settings(_env_file=None, session_cookie_secure=True).session_cookie_secure is True
+
+
+def test_desktop_bootstrap_skips_login_and_adopts_existing_projects(
+    engine, db_session: Session
+) -> None:
+    legacy = User(
+        email="legacy@example.com",
+        password_hash=password_hasher.hash(PASSWORD),
+        display_name="Legacy author",
+    )
+    db_session.add(legacy)
+    db_session.flush()
+    novel = Novel(owner=legacy, title="Existing local novel")
+    db_session.add(novel)
+    db_session.commit()
+
+    settings = Settings(
+        database_url="sqlite://",
+        app_env="desktop",
+        local_api_token="desktop-test-token",
+        session_cookie_secure=True,
+    )
+    with TestClient(create_app(settings, engine), base_url="https://testserver") as desktop:
+        headers = {"X-NovelForge-Local-Token": "desktop-test-token"}
+        result = desktop.post("/api/v1/auth/local", headers=headers)
+        assert result.status_code == 200, result.text
+        assert result.json()["email"] == "desktop-author@novelforge.invalid"
+        token = result.headers["X-NovelForge-Session"]
+        projects = desktop.get(
+            "/api/v1/novels", headers={**headers, "Authorization": f"Bearer {token}"}
+        )
+        assert projects.status_code == 200
+        assert [item["title"] for item in projects.json()] == ["Existing local novel"]
+
+    db_session.expire_all()
+    adopted = db_session.get(Novel, novel.id)
+    assert adopted is not None
+    assert adopted.owner_user_id != legacy.id
+
+
+def test_local_desktop_bootstrap_is_not_available_to_web_client(client: TestClient) -> None:
+    result = client.post("/api/v1/auth/local")
+    assert result.status_code == 404
+    assert result.json()["code"] == "LOCAL_DESKTOP_AUTH_UNAVAILABLE"

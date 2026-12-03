@@ -406,3 +406,34 @@ input:focus, textarea:focus, select:focus { outline: 2px solid #aab5ff; outline-
 .paragraph-memory p, .book-story-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .book-story-guide > .guide-notes { max-width: 680px; margin: 0 auto 22px; }
 .book-story-guide pre { max-height: 24rem; overflow: auto; }
+
+.book-import-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 1px solid var(--nf-border); border-radius: 12px; background: var(--nf-surface); color: var(--nf-text); box-shadow: 0 18px 60px #14233c44; }
+.book-import-dialog::backdrop { background: #14233c66; }
+.book-import-dialog .dialog-header h1, .book-import-file, .book-import-status { display: flex; align-items: center; gap: 9px; }
+.book-import-form { display: flex; flex-direction: column; max-height: calc(100dvh - 124px); }
+.book-import-actions { display: flex; justify-content: space-between; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--nf-border); }
+.book-import-options { display: grid; gap: 8px; margin: 0; min-width: 0; padding: 0; border: 0; }
+.book-import-options legend { margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.book-import-dialog .book-import-option { display: flex; align-items: start; gap: 10px; padding: 10px 12px; border: 1px solid var(--nf-border); border-radius: 7px; cursor: pointer; }
+.book-import-dialog .book-import-option:has(input:checked) { border-color: var(--nf-blue); background: var(--nf-blueSoft); }
+.book-import-dialog .book-import-option input { width: auto; margin: 3px 0 0; accent-color: var(--nf-blue); }
+.book-import-option strong, .book-import-option small { display: block; color: var(--nf-text); overflow-wrap: anywhere; }
+.book-import-option small { margin-top: 4px; font-size: 12px; line-height: 1.55; }
+.book-import-file { flex-wrap: wrap; }
+.book-import-file label { flex: 1; min-width: 0; }
+.book-import-file > p { flex-basis: 100%; overflow-wrap: anywhere; }
+.book-import-dialog .book-import-inputs { gap: 13px; }
+.book-import-dialog textarea { min-height: 138px; }
+.book-import-review { display: grid; gap: 14px; }
+.book-import-review h2, .book-import-review h3, .book-import-review p { margin: 0; }
+.book-import-review h2 { font-size: 18px; }
+.book-import-review h3 { font-size: 14px; margin-bottom: 6px; }
+.book-import-review p, .book-import-review li { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.book-import-overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.book-import-overview > div, .book-import-outcome, .book-import-review details { padding: 11px 13px; border: 1px solid var(--nf-border); border-radius: 7px; }
+.book-import-outcome { background: var(--nf-blueSoft); }
+.book-import-review summary { font-size: 13px; font-weight: 600; cursor: pointer; }
+.book-import-review ul, .book-import-review ol { margin-bottom: 0; padding-left: 20px; }
+.book-import-review li + li { margin-top: 8px; }
+.book-import-status { margin: 14px 0 0; color: var(--nf-text); font-size: 13px; }
+@media (max-width: 540px) { .book-import-overview { grid-template-columns: minmax(0,1fr); } }

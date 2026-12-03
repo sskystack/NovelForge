@@ -1,5 +1,7 @@
+import secrets
+
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy import delete
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,9 +22,13 @@ from novelforge.identity.security import (
     hash_session_token,
     password_hasher,
 )
+from novelforge.projects.models import Novel
 from novelforge.settings import Settings
 
 router = APIRouter(prefix="/auth", tags=["identity"])
+
+DESKTOP_AUTHOR_EMAIL = "desktop-author@novelforge.invalid"
+DESKTOP_AUTHOR_NAME = "Local Author"
 
 
 def set_session_cookies(
@@ -66,6 +72,33 @@ def clear_session_cookies(response: Response, settings: Settings) -> None:
         )
 
 
+def desktop_author(db: Session) -> User:
+    """Return the single local-desktop author and adopt pre-guest projects.
+
+    Desktop databases are deliberately single-author. Older releases created
+    account rows even though their data lives in the same local SQLite file;
+    assigning their novels to this stable local author keeps those projects
+    reachable after the login screen is removed.
+    """
+    user = db.scalar(select(User).where(User.email == DESKTOP_AUTHOR_EMAIL))
+    if user is None:
+        user = User(
+            email=DESKTOP_AUTHOR_EMAIL,
+            password_hash=password_hasher.hash(secrets.token_urlsafe(32)),
+            display_name=DESKTOP_AUTHOR_NAME,
+        )
+        db.add(user)
+        db.flush()
+    db.execute(
+        update(Novel)
+        .where(Novel.owner_user_id != user.id)
+        .values(owner_user_id=user.id)
+    )
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 def register(
     payload: UserCreate,
@@ -90,6 +123,30 @@ def register(
             "An account with this email already exists.",
         ) from error
     db.refresh(user)
+    response.headers["Cache-Control"] = "no-store"
+    return user
+
+
+@router.post("/local", response_model=UserRead)
+def local_desktop_login(
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    """Bootstrap the desktop-only local author without a password prompt."""
+    if settings.app_env.lower() != "desktop":
+        raise Problem(
+            404,
+            "LOCAL_DESKTOP_AUTH_UNAVAILABLE",
+            "Local desktop sign-in unavailable",
+            "This endpoint is available only in the packaged local application.",
+        )
+    user = desktop_author(db)
+    session_token, csrf_token, _session = create_session(db, user, settings.session_ttl_hours)
+    set_session_cookies(response, settings, session_token, csrf_token)
+    # The WebView uses the bearer token because loopback cookies are not
+    # consistently shared across Tauri's custom origin on every platform.
+    response.headers["X-NovelForge-Session"] = session_token
     response.headers["Cache-Control"] = "no-store"
     return user
 

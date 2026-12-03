@@ -33,6 +33,7 @@ from novelforge.errors import (
 from novelforge.identity.router import router as identity_router
 from novelforge.knowledge.router import router as knowledge_router
 from novelforge.planning.router import router as planning_router
+from novelforge.projects.book_import import router as book_import_router
 from novelforge.projects.router import router as projects_router
 from novelforge.settings import Settings
 
@@ -117,6 +118,7 @@ def create_app(settings: Settings | None = None, engine=None) -> FastAPI:
     application.include_router(mcp_router, prefix="/api/v1")
     application.include_router(memory_router, prefix="/api/v1")
     application.include_router(story_guide_router, prefix="/api/v1")
+    application.include_router(book_import_router, prefix="/api/v1")
     application.include_router(projects_router, prefix="/api/v1")
     application.include_router(canon_router, prefix="/api/v1")
     application.include_router(consistency_router, prefix="/api/v1")
