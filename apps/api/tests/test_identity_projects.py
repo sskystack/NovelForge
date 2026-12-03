@@ -236,7 +236,7 @@ def test_desktop_bootstrap_skips_login_and_adopts_existing_projects(
         headers = {"X-NovelForge-Local-Token": "desktop-test-token"}
         result = desktop.post("/api/v1/auth/local", headers=headers)
         assert result.status_code == 200, result.text
-        assert result.json()["email"] == "desktop-author@novelforge.invalid"
+        assert result.json()["email"] == "desktop-author@example.org"
         token = result.headers["X-NovelForge-Session"]
         projects = desktop.get(
             "/api/v1/novels", headers={**headers, "Authorization": f"Bearer {token}"}

@@ -27,7 +27,7 @@ from novelforge.settings import Settings
 
 router = APIRouter(prefix="/auth", tags=["identity"])
 
-DESKTOP_AUTHOR_EMAIL = "desktop-author@novelforge.invalid"
+DESKTOP_AUTHOR_EMAIL = "desktop-author@example.org"
 DESKTOP_AUTHOR_NAME = "Local Author"
 
 
