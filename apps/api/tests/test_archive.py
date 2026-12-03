@@ -53,3 +53,32 @@ def test_import_rejects_path_traversal_and_checksum_tampering(client):
     )
     assert response.status_code == 422
     assert response.json()["code"] == "INVALID_ARCHIVE"
+
+
+def test_manuscript_export_uses_ordered_current_versions(client):
+    register_and_login(client)
+    novel_id = create_novel(client, "潮汐书")
+    base = f"/api/v1/novels/{novel_id}"
+    auth = headers(client)
+    for number, title in [(2, "第二章"), (1, "第一章")]:
+        chapter = client.post(
+            base + "/chapters",
+            headers=auth,
+            json={"title": title, "chapter_number": number},
+        ).json()
+        path = base + "/chapters/" + chapter["id"]
+        for version, body in [(1, "旧稿"), (2, f"**{title}新稿**")]:
+            result = client.patch(
+                path,
+                headers={**auth, "If-Match": f'"{version}"'},
+                json={"content_format": "markdown", "markdown": body},
+            )
+            assert result.status_code == 200, result.text
+    result = client.get(base + "/manuscript")
+    assert result.status_code == 200
+    manuscript = result.json()
+    assert manuscript["title"] == "潮汐书"
+    assert [chapter["markdown"] for chapter in manuscript["chapters"]] == [
+        "**第一章新稿**",
+        "**第二章新稿**",
+    ]

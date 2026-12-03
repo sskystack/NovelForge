@@ -23,7 +23,7 @@ from novelforge.settings import Settings
 def analyze_chapter_version(
     db: Session, owner: User, novel_id: UUID, chapter_version_id: UUID, settings: Settings
 ) -> ChapterAnalysis:
-    settings = effective_settings(db, owner.id, settings)
+    settings = effective_settings(db, owner.id, settings, stage="review")
     get_novel(db, owner, novel_id)
     version = db.scalar(
         select(ChapterVersion).where(

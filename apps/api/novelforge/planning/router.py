@@ -1,8 +1,13 @@
+import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from novelforge.ai.factory import create_chat_provider
+from novelforge.ai.local_config import effective_settings
+from novelforge.ai.providers import ChatMessage, ProviderError
 from novelforge.database import get_db
 from novelforge.errors import Problem
 from novelforge.identity.dependencies import get_current_user, require_csrf
@@ -34,6 +39,7 @@ from novelforge.planning.service import (
     update_chapter,
     update_outline_node,
 )
+from novelforge.projects.memory import BookMemory, Position, digest
 from novelforge.projects.service import get_novel
 
 router = APIRouter(prefix="/novels/{novel_id}", tags=["planning"])
@@ -246,3 +252,70 @@ def _parse_if_match(value: str) -> int:
             "Chapter version cannot be negative.",
         )
     return version
+
+
+class PlanSuggestion(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    purpose: str = Field(min_length=1, max_length=500)
+    conflict: str = Field(min_length=1, max_length=500)
+    thread: str = Field(min_length=1, max_length=500)
+    hook: str = Field(min_length=1, max_length=500)
+    scenes: list[str] = Field(min_length=1, max_length=6)
+
+
+class PlanRequest(BaseModel):
+    direction: str = Field(default="", max_length=3000)
+
+
+class PlanChoices(BaseModel):
+    choices: list[PlanSuggestion] = Field(min_length=2, max_length=3)
+
+
+@router.post("/chapters/{chapter_id}/plan-options", response_model=PlanChoices)
+def plan_options(
+    novel_id: UUID,
+    chapter_id: UUID,
+    payload: PlanRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _csrf: None = Depends(require_csrf),
+):
+    novel = get_novel(db, user, novel_id)
+    chapter = get_chapter(db, user, novel_id, chapter_id)
+    memory = BookMemory(db, novel)
+    context = memory.packet(chapter, Position(before=0, digest=digest([])))
+    index = next(i for i, record in enumerate(memory.chapters) if record.id == chapter.id)
+    if index:
+        context["previous_summary"] = memory.chapters[index - 1].summary[:1200]
+    context["direction"] = payload.direction
+    settings = effective_settings(db, user.id, request.app.state.settings, stage="planning")
+    if settings.ai_provider == "mock":
+        raise Problem(
+            422, "MODEL_REQUIRED", "需要写作模型", "可以使用本地构思卡，或先连接写作模型。"
+        )
+    instruction = (
+        "你是长篇小说编辑。根据小说当前时点，给新手作者两三个后果明显不同的本章走向。"
+        "使用上章结果、人物现状和未收线索。无可用事实时才提议新设定。"
+        "每个选项标题短，各字段使用中文，明确本章作用、冲突、推进哪条线、留给后续什么。"
+        "每场戏简述角色的目标、阻碍和结果。用户若给了混合或追问方向，则围绕该方向给出可执行方案。"
+        "只输出JSON，格式为 {\"choices\":[{\"title\":\"\",\"purpose\":\"\","
+        "\"conflict\":\"\",\"thread\":\"\",\"hook\":\"\",\"scenes\":[\"\"]}]}。"
+    )
+    try:
+        response = create_chat_provider(settings).chat(
+            [
+                ChatMessage("system", instruction),
+                ChatMessage("user", json.dumps(context, ensure_ascii=False)),
+            ],
+            model=settings.ai_chat_model,
+            max_output_tokens=2100,
+        )
+        content = response.content.strip()
+        if content.startswith("```"):
+            content = content.partition("\n")[2].removesuffix("```").strip()
+        return PlanChoices.model_validate_json(content)
+    except (ValueError, ProviderError) as exc:
+        raise Problem(
+            502, "PLAN_GENERATION_FAILED", "构思未完成", "可以重试或继续用本地构思卡。"
+        ) from exc

@@ -20,7 +20,7 @@ from novelforge.consistency.models import ConsistencyIssue
 from novelforge.identity.models import AuthSession, User
 from novelforge.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from novelforge.planning.models import Chapter, ChapterVersion, OutlineNode
-from novelforge.projects.models import Novel
+from novelforge.projects.models import ImportCheckpoint, Novel
 
 __all__ = [
     "AgentRun",
@@ -44,6 +44,7 @@ __all__ = [
     "AnalysisProposal",
     "Location",
     "Novel",
+    "ImportCheckpoint",
     "OutlineNode",
     "Relationship",
     "StoryEvent",

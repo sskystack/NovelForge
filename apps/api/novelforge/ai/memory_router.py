@@ -1,7 +1,9 @@
+import json
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
@@ -92,7 +94,7 @@ def suggest(
     memory = BookMemory(db, get_novel(db, user, novel_id))
     chapter = get_chapter(db, user, novel_id, chapter_id)
     check_anchor(memory, chapter, payload)
-    settings = effective_settings(db, user.id, request.app.state.settings)
+    settings = effective_settings(db, user.id, request.app.state.settings, stage="review")
     if settings.ai_provider == "mock":
         return {"suggestion": payload.text[:600], "mode": "extract"}
     try:
@@ -154,3 +156,97 @@ def capture(
         db.info.setdefault("memory_updates", set()).add(novel_id)
         db.commit()
     return {"saved": True}
+
+
+def entry_key(entry):
+    return digest([json.dumps(entry, sort_keys=True, ensure_ascii=False)])
+
+
+@router.get("/memory/review")
+def review_queue(
+    novel_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    memory = BookMemory(db, get_novel(db, user, novel_id))
+    result = []
+    for _, paragraph, entry, valid, chapter in memory.records(memory.chapters):
+        if valid:
+            continue
+        lines = memory.lines(chapter)
+        index = min(len(lines), paragraph)
+        result.append(
+            {
+                "key": entry_key(entry),
+                "chapter_title": chapter.title,
+                "chapter_id": chapter.id,
+                "version": chapter.current_version,
+                "paragraph": index,
+                "original_paragraph": paragraph,
+                "source": lines[index - 1] if index else "",
+                "subject": entry["subject"],
+                "value": entry["value"],
+            }
+        )
+    return result
+
+
+class Resolution(BaseModel):
+    action: Literal["confirm", "discard"]
+    version: int = Field(ge=0)
+    paragraph: int = Field(ge=0)
+    subject: str = Field(min_length=1, max_length=120)
+    value: str = Field(min_length=1, max_length=5000)
+
+
+@router.patch("/memory/review/{key}")
+def resolve_review(
+    novel_id: UUID,
+    key: str,
+    data: Resolution,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _csrf: None = Depends(require_csrf),
+):
+    novel = get_novel(db, user, novel_id)
+    memory = BookMemory(db, novel)
+    for _, _, entry, valid, chapter in memory.records(memory.chapters):
+        if valid or entry_key(entry) != key:
+            continue
+        entries = [
+            candidate for candidate in memory.store["entries"] if entry_key(candidate) != key
+        ]
+        if data.action == "confirm":
+            lines = memory.lines(chapter)
+            if (
+                chapter.current_version != data.version
+                or not 1 <= data.paragraph <= len(lines)
+                or not data.subject.strip()
+                or not data.value.strip()
+            ):
+                raise Problem(409, "MEMORY_SOURCE_CHANGED", "来源已更新", "请重新查看来源后确认。")
+            entries.append(
+                {
+                    **entry,
+                    "subject": data.subject.strip(),
+                    "value": data.value.strip(),
+                    "version": data.version,
+                    "paragraph": data.paragraph,
+                    "proof": digest(lines[: data.paragraph]),
+                    "upstream": memory.upstream[chapter.id],
+                }
+            )
+        store = {**memory.store, "entries": entries}
+        changed = db.execute(
+            update(Novel)
+            .where(Novel.id == novel.id, Novel.settings == novel.settings)
+            .values(settings={**novel.settings, "memory": store})
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            db.rollback()
+            break
+        db.info.setdefault("memory_updates", set()).add(novel_id)
+        db.commit()
+        return {"saved": True}
+    raise Problem(409, "MEMORY_CHANGED", "待核条目已更新", "请刷新后复核。")

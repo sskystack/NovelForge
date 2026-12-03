@@ -2,6 +2,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
+from novelforge.ai.agent_models import LocalAIConfig, MCPServer
+from novelforge.database import Base, create_database_engine
 from novelforge.identity.models import AuthSession, User
 from novelforge.identity.security import hash_session_token, password_hasher
 from novelforge.main import create_app
@@ -212,42 +214,57 @@ def test_cookie_secure_setting_defaults_to_local_development() -> None:
     assert Settings(_env_file=None, session_cookie_secure=True).session_cookie_secure is True
 
 
-def test_desktop_bootstrap_skips_login_and_adopts_existing_projects(
-    engine, db_session: Session
-) -> None:
-    legacy = User(
-        email="legacy@example.com",
-        password_hash=password_hasher.hash(PASSWORD),
-        display_name="Legacy author",
-    )
-    db_session.add(legacy)
-    db_session.flush()
-    novel = Novel(owner=legacy, title="Existing local novel")
-    db_session.add(novel)
-    db_session.commit()
+def test_desktop_bootstrap_skips_login_and_adopts_existing_projects(tmp_path) -> None:
+    url = f"sqlite:///{tmp_path / 'desktop.sqlite3'}"
+    engine = create_database_engine(url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        legacy = User(
+            email="legacy@example.com",
+            password_hash=password_hasher.hash(PASSWORD),
+            display_name="Legacy author",
+        )
+        novel = Novel(owner=legacy, title="Existing local novel")
+        db.add(novel)
+        db.flush()
+        novel_id, legacy_id = novel.id, legacy.id
+        db.add(LocalAIConfig(owner_id=legacy_id, configuration={"provider": "mock"}))
+        server = MCPServer(owner_id=legacy_id, name="旧配置", configuration={})
+        db.add(server)
+        db.flush()
+        server_id = server.id
+        db.commit()
+    engine.dispose()
 
     settings = Settings(
-        database_url="sqlite://",
+        database_url=url,
         app_env="desktop",
         local_api_token="desktop-test-token",
         session_cookie_secure=True,
     )
-    with TestClient(create_app(settings, engine), base_url="https://testserver") as desktop:
-        headers = {"X-NovelForge-Local-Token": "desktop-test-token"}
-        result = desktop.post("/api/v1/auth/local", headers=headers)
-        assert result.status_code == 200, result.text
-        assert result.json()["email"] == "desktop-author@example.org"
-        token = result.headers["X-NovelForge-Session"]
-        projects = desktop.get(
-            "/api/v1/novels", headers={**headers, "Authorization": f"Bearer {token}"}
-        )
-        assert projects.status_code == 200
-        assert [item["title"] for item in projects.json()] == ["Existing local novel"]
+    for _ in range(2):
+        with TestClient(create_app(settings), base_url="https://testserver") as desktop:
+            headers = {"X-NovelForge-Local-Token": "desktop-test-token"}
+            result = desktop.post("/api/v1/auth/local", headers=headers)
+            assert result.status_code == 200, result.text
+            assert result.json()["email"] == "desktop-author@example.org"
+            token = result.headers["X-NovelForge-Session"]
+            projects = desktop.get(
+                "/api/v1/novels", headers={**headers, "Authorization": f"Bearer {token}"}
+            )
+            assert projects.status_code == 200
+            assert [(row["id"], row["title"]) for row in projects.json()] == [
+                (str(novel_id), "Existing local novel")
+            ]
 
-    db_session.expire_all()
-    adopted = db_session.get(Novel, novel.id)
-    assert adopted is not None
-    assert adopted.owner_user_id != legacy.id
+    with Session(engine) as db:
+        adopted = db.get(Novel, novel_id)
+        assert adopted is not None
+        assert adopted.owner_user_id != legacy_id
+        profile = db.get(LocalAIConfig, adopted.owner_user_id)
+        assert profile.configuration == {"provider": "mock"}
+        assert db.get(MCPServer, server_id).owner_id == adopted.owner_user_id
+    engine.dispose()
 
 
 def test_local_desktop_bootstrap_is_not_available_to_web_client(client: TestClient) -> None:

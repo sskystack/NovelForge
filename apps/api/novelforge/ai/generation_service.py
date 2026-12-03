@@ -13,7 +13,7 @@ from novelforge.ai.generation_schemas import (
     SelectionEditCreate,
     SelectionEditRead,
 )
-from novelforge.ai.local_config import effective_settings
+from novelforge.ai.local_config import ModelStage, effective_settings
 from novelforge.ai.providers import ChatMessage, ProviderError
 from novelforge.errors import Problem
 from novelforge.identity.models import User
@@ -29,7 +29,7 @@ def edit_selection(
     db: Session, owner: User, novel_id: UUID, payload: SelectionEditCreate, settings: Settings
 ) -> SelectionEditRead:
     chapter = get_chapter(db, owner, novel_id, payload.chapter_id)
-    settings = effective_settings(db, owner.id, settings)
+    settings = effective_settings(db, owner.id, settings, stage="revision")
     if settings.ai_provider == "mock":
         return SelectionEditRead(replacement=f"【演示修订】{payload.selected_text}")
 
@@ -70,7 +70,13 @@ def edit_selection(
 def start_generation(
     db: Session, owner: User, novel_id: UUID, payload: GenerationCreate, settings: Settings
 ) -> GenerationSession:
-    settings = effective_settings(db, owner.id, settings)
+    stages: dict[TaskProfile, ModelStage] = {
+        TaskProfile.OUTLINE: "planning",
+        TaskProfile.WRITING: "writing",
+        TaskProfile.SUMMARY: "review",
+        TaskProfile.CRITIQUE: "review",
+    }
+    settings = effective_settings(db, owner.id, settings, stage=stages[payload.task_profile])
     try:
         embedding_provider = embedding_for(create_chat_provider(settings), settings)
     except ProviderError:

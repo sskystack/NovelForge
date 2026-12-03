@@ -119,9 +119,10 @@ def test_fresh_desktop_database_is_versioned_and_restart_is_idempotent(tmp_path,
     assert initialize_database(path) is None
     with sqlite3.connect(path) as db:
         assert (
-            db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "20261120_0013"
+            db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "20261203_0014"
         )
         assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+        assert db.execute("SELECT COUNT(*) FROM import_checkpoints").fetchone()[0] == 0
 
 
 def test_legacy_database_is_backed_up_and_preserves_data(tmp_path):

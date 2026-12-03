@@ -12,7 +12,20 @@ function response(data: unknown, status = 200, headers: Record<string, string> =
   return new Response(data === null ? null : JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...headers } });
 }
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); window.sessionStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+});
+
+function rejectLocalDraftWrites() {
+  const write = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith("novelforge.draft:")) throw new DOMException("Storage full", "QuotaExceededError");
+    write.call(this, key, value);
+  });
+}
 
 describe("NovelForge workspace", () => {
   it("signs in, loads a project and displays the chapter editor", async () => {
@@ -141,7 +154,8 @@ describe("workspace runtime regressions", () => {
     expect(screen.getByLabelText("作品名称")).toBeTruthy();
   });
 
-  it("does not open project setup over an unsaved chapter", async () => {
+  it("does not open project setup when a draft could not be stored locally", async () => {
+    rejectLocalDraftWrites();
     mockWorkspace(); render(<App />);
     await screen.findByRole("heading", { name: "第一章" });
     fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
@@ -176,7 +190,8 @@ describe("workspace runtime regressions", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/chapters/chapter-1"), expect.objectContaining({ method: "PATCH", headers: expect.objectContaining({ "if-match": '"1"' }), body: JSON.stringify({ content_format: "markdown", markdown: "Saved from the keyboard" }) })));
   });
 
-  it("does not discard an unsaved draft when switching chapters", async () => {
+  it("blocks switching chapters when the local draft could not be stored", async () => {
+    rejectLocalDraftWrites();
     const fetchMock = mockWorkspace();
     render(<App />);
     await screen.findByRole("heading", { name: "第一章" });
@@ -186,6 +201,52 @@ describe("workspace runtime regressions", () => {
     expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("不能丢失的正文");
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("请先保存当前修改"));
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/chapters/chapter-2"))).toBe(false);
+  });
+
+  it("restores a local draft after visiting another chapter and restarting", async () => {
+    const second = { ...chapter, id: "chapter-2", title: "Second", chapter_number: 2 };
+    const fetchMock = mockWorkspace((url) => {
+      if (url.endsWith("/chapters/chapter-2/versions")) return Promise.resolve(response([emptyVersion]));
+      if (url.endsWith("/chapters/chapter-2")) return Promise.resolve(response(second, 200, { ETag: '"1"' }));
+    });
+    const firstRun = render(<App />);
+    await screen.findByRole("heading", { name: "第一章" });
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    fireEvent.change(screen.getByLabelText("Markdown 源码"), { target: { value: "**不能丢失的正文**" } });
+    fireEvent.click(screen.getByRole("button", { name: "2. Second" }));
+    await screen.findByRole("heading", { name: "Second" });
+    fireEvent.click(screen.getByRole("button", { name: "1. 第一章" }));
+    await screen.findByRole("heading", { name: "第一章" });
+    expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("**不能丢失的正文**");
+    firstRun.unmount();
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "第一章" });
+    expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("**不能丢失的正文**");
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+  });
+
+  it("compares stale local text and saves a merge against the newer ETag", async () => {
+    window.localStorage.setItem("novelforge.draft:user-1:chapter-1:previous", JSON.stringify({
+      mode: "markdown", markdown: "Mine", richContent: {}, base: '"1"', updated: 1,
+    }));
+    const fetchMock = mockWorkspace((url, init) => {
+      if (url.endsWith("/chapters/chapter-1") && init?.method === "PATCH")
+        return Promise.resolve(response({ ...chapter, current_version: 3 }, 200, { ETag: '"3"' }));
+      if (url.endsWith("/chapters/chapter-1/versions"))
+        return Promise.resolve(response([{ ...emptyVersion, version_number: 2, content_format: "markdown", markdown: "Theirs" }]));
+      if (url.endsWith("/chapters/chapter-1"))
+        return Promise.resolve(response({ ...chapter, current_version: 2 }, 200, { ETag: '"2"' }));
+    });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "比较草稿与保存版本" })).toBeTruthy();
+    expect(screen.getByText("Theirs")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("手动合并（Markdown）"), { target: { value: "Mine and theirs" } });
+    fireEvent.click(screen.getByRole("button", { name: "将合并结果放入编辑器" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/chapters/chapter-1"),
+      expect.objectContaining({ method: "PATCH", headers: expect.objectContaining({ "if-match": '"2"' }),
+        body: JSON.stringify({ content_format: "markdown", markdown: "Mine and theirs" }) })));
   });
 
   it("keeps edits made while a previous save is in flight dirty", async () => {

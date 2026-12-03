@@ -316,6 +316,22 @@ def update_chapter(
     values = payload.model_dump(exclude_unset=True)
     if "outline_node_id" in values:
         _validate_chapter_outline(db, chapter.novel_id, values["outline_node_id"])
+    plan = values.pop("plan", None)
+    if plan is not None:
+        node_id = values.get("outline_node_id", chapter.outline_node_id)
+        if node_id is None:
+            outline = OutlineNode(
+                novel_id=chapter.novel_id,
+                node_type=OutlineNodeType.CHAPTER,
+                title=values.get("title", chapter.title),
+                synopsis=plan,
+                sort_order=chapter.chapter_number or 0,
+            )
+            db.add(outline)
+            db.flush()
+            values["outline_node_id"] = outline.id
+        else:
+            get_outline_node(db, chapter.novel_id, node_id).synopsis = plan
     current = get_current_chapter_version(db, chapter)
     content_format = values.pop("content_format", current.content_format)
     content = values.pop("content", current.tiptap_json)

@@ -1,12 +1,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from novelforge.database import get_db
 from novelforge.errors import Problem
 from novelforge.identity.dependencies import get_current_user, require_csrf
 from novelforge.identity.models import User
+from novelforge.planning.models import Chapter, ChapterVersion
 from novelforge.projects.archive import export_novel, import_novel
 from novelforge.projects.models import Novel
 from novelforge.projects.schemas import NovelCreate, NovelRead, NovelUpdate
@@ -33,6 +35,45 @@ def get_novel_export(
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="novelforge-project.zip"'},
     )
+
+
+@router.get("/{novel_id}/manuscript")
+def get_manuscript(
+    novel_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    novel = get_novel(db, user, novel_id)
+    rows = db.execute(
+        select(Chapter, ChapterVersion)
+        .outerjoin(
+            ChapterVersion,
+            and_(
+                ChapterVersion.chapter_id == Chapter.id,
+                ChapterVersion.version_number == Chapter.current_version,
+            ),
+        )
+        .where(Chapter.novel_id == novel.id)
+        .order_by(
+            Chapter.chapter_number.is_(None),
+            Chapter.chapter_number,
+            Chapter.story_order.is_(None),
+            Chapter.story_order,
+            Chapter.id,
+        )
+    )
+    return {
+        "title": novel.title,
+        "chapters": [
+            {
+                "title": chapter.title,
+                "markdown": version.markdown if version else None,
+                "tiptap_json": version.tiptap_json if version else None,
+                "plain_text": version.plain_text if version else "",
+            }
+            for chapter, version in rows
+        ],
+    }
 
 
 @router.post("/import", response_model=NovelRead, status_code=status.HTTP_201_CREATED)

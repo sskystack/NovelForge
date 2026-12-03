@@ -471,3 +471,26 @@ def test_version_restore_and_read_are_confined_to_chapter_and_novel(client: Test
         ).status_code
         == 404
     )
+
+
+def test_chapter_plan_is_linked_and_rejects_stale_revisions(client):
+    register_and_login(client)
+    novel_id = create_novel(client, "雾港")
+    base = f"/api/v1/novels/{novel_id}"
+    created = client.post(base + "/chapters", headers=headers(client), json={"title": "灯塔"})
+    assert created.status_code == 201, created.text
+    path = base + "/chapters/" + created.json()["id"]
+
+    def save(version, updates):
+        return client.patch(
+            path, headers={**headers(client), "If-Match": f'"{version}"'}, json=updates
+        )
+
+    planned = save(1, {"plan": "场景 1：把信送到渡口。", "status": "draft"})
+    assert planned.status_code == 200, planned.text
+    outline_path = f'{base}/outlines/{planned.json()["outline_node_id"]}'
+    assert client.get(outline_path).json()["synopsis"] == "场景 1：把信送到渡口。"
+    assert save(1, {"plan": "不应覆盖的计划"}).status_code == 409
+    assert save(2, {"status": "review"}).status_code == 200
+    assert save(3, {"status": "completed"}).json()["status"] == "completed"
+    assert client.get(outline_path).json()["synopsis"] == "场景 1：把信送到渡口。"

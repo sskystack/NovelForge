@@ -110,3 +110,62 @@ def test_memory_at_cursor_export_reimport_and_stale_source(client):
     )
     assert at(later, pos())["facts"] == []
     assert "待核对" in client.get(base + "/memory/files").json()["人物状态.md"]
+
+
+def test_stale_memory_can_be_corrected_and_read_from_later_chapter(client):
+    register_and_login(client)
+    h = headers(client)
+    novel = client.post("/api/v1/novels", headers=h, json={"title": "改稿测试"}).json()
+    path = f"/api/v1/novels/{novel['id']}"
+    early = client.post(
+        path + "/chapters", headers=h, json={"title": "开场", "chapter_number": 1}
+    ).json()
+    later = client.post(
+        path + "/chapters", headers=h, json={"title": "后来", "chapter_number": 2}
+    ).json()
+    early_path = f"{path}/chapters/{early['id']}"
+    later_path = f"{path}/chapters/{later['id']}"
+    for current, text in [(1, "钥匙在阿岚手中"), (2, "钥匙转交船家")]:
+        result = client.patch(
+            early_path,
+            headers={**h, "If-Match": f'"{current}"'},
+            json={"content_format": "markdown", "markdown": text},
+        )
+        assert result.status_code == 200
+        if current == 1:
+            assert (
+                client.post(
+                    early_path + "/memory/entries",
+                    headers=h,
+                    json={
+                        "position": pos(),
+                        "text": text,
+                        "kind": "character",
+                        "subject": "钥匙",
+                        "value": "阿岚保管",
+                        "version": 2,
+                        "paragraph": 1,
+                    },
+                ).status_code
+                == 200
+            )
+    queue = client.get(path + "/memory/review").json()
+    assert len(queue) == 1
+    entry = queue[0]
+    assert entry["source"] == "钥匙转交船家"
+    assert client.post(later_path + "/memory/at", headers=h, json=pos()).json()["facts"] == []
+    resolved = client.patch(
+        f"{path}/memory/review/{entry['key']}",
+        headers=h,
+        json={
+            "action": "confirm",
+            "version": entry["version"],
+            "paragraph": entry["paragraph"],
+            "subject": "钥匙",
+            "value": "船家保管",
+        },
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert client.get(path + "/memory/review").json() == []
+    facts = client.post(later_path + "/memory/at", headers=h, json=pos()).json()["facts"]
+    assert facts[0]["value"] == "船家保管"

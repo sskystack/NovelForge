@@ -5,6 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from novelforge.ai.agent_models import LocalAIConfig, MCPServer
 from novelforge.database import get_db
 from novelforge.errors import Problem
 from novelforge.identity.dependencies import (
@@ -89,6 +90,19 @@ def desktop_author(db: Session) -> User:
         )
         db.add(user)
         db.flush()
+    legacy_ids = db.scalars(select(User.id).where(User.id != user.id).limit(2)).all()
+    if len(legacy_ids) == 1:
+        legacy_id = legacy_ids[0]
+        config = db.get(LocalAIConfig, legacy_id)
+        if config is not None and db.get(LocalAIConfig, user.id) is None:
+            db.add(LocalAIConfig(owner_id=user.id, configuration=config.configuration))
+        existing_names = set(
+            db.scalars(select(MCPServer.name).where(MCPServer.owner_id == user.id))
+        )
+        for server in db.scalars(select(MCPServer).where(MCPServer.owner_id == legacy_id)):
+            if server.name not in existing_names:
+                server.owner_id = user.id
+                existing_names.add(server.name)
     db.execute(
         update(Novel)
         .where(Novel.owner_user_id != user.id)

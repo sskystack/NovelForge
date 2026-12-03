@@ -1,11 +1,11 @@
 """Author-scoped local configuration. Secrets never appear in response schemas."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,6 +37,9 @@ def validate_endpoint(value: str) -> str:
 
 
 ProviderName = Literal["mock", "openai-compatible", "deepseek", "ollama", "codex-cli"]
+ModelStage = Literal["planning", "writing", "review", "revision", "import"]
+ModelID = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
 PRESETS = {
     "mock": ("", "mock-chat", "mock-embedding"),
     "openai-compatible": ("", "", ""),
@@ -54,6 +57,7 @@ class AIConfigPatch(BaseModel):
     embedding_model: str | None = Field(default=None, max_length=200)
     timeout_seconds: float | None = Field(default=None, ge=1, le=120)
     api_key: str | None = Field(default=None, max_length=4000, repr=False)
+    stage_models: dict[ModelStage, ModelID] | None = None
 
     @field_validator("base_url")
     @classmethod
@@ -89,6 +93,8 @@ def effective_settings(
     defaults: Settings,
     provider: ProviderName | None = None,
     changes=None,
+    *,
+    stage: ModelStage | None = None,
 ) -> Settings:
     active, saved = profiles(db, owner_id, defaults)
     name = provider or active
@@ -113,6 +119,9 @@ def effective_settings(
     if "base_url" in patch and patch["base_url"] != fields.get("base_url", settings.ai_base_url):
         patch.setdefault("api_key", "")
     fields.update(patch)
+    stage_models = fields.pop("stage_models", {})
+    if stage and name != "mock" and stage_models.get(stage):
+        fields["chat_model"] = stage_models[stage]
     if name == "deepseek":
         fields["base_url"] = PRESETS[name][0]
     if name == "ollama":
@@ -147,7 +156,12 @@ def get_settings(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return masked(effective_settings(db, user.id, request.app.state.settings, provider))
+    defaults = request.app.state.settings
+    active, saved = profiles(db, user.id, defaults)
+    result = masked(effective_settings(db, user.id, defaults, provider))
+    if stage_models := saved.get(provider or active, {}).get("stage_models"):
+        result["stage_models"] = stage_models
+    return result
 
 
 @router.patch("")
@@ -180,6 +194,11 @@ def patch_settings(
         or cfg.ai_api_key != defaults.ai_api_key
     ):
         fields["api_key"] = cfg.ai_api_key
+    stage_models = payload.stage_models
+    if stage_models is None:
+        stage_models = saved.get(name, {}).get("stage_models", {})
+    if stage_models := {stage: model for stage, model in stage_models.items() if model}:
+        fields["stage_models"] = stage_models
     config = {"provider": name, "profiles": {**saved, name: fields}}
     conflict = Problem(409, "SETTINGS_CHANGED", "模型配置已更新", "请重新打开设置后再保存。")
     if row is None:
@@ -202,7 +221,7 @@ def patch_settings(
         db.rollback()
         raise conflict from exc
     db.expire_all()
-    return masked(effective_settings(db, user.id, request.app.state.settings))
+    return get_settings(request, user=user, db=db)
 
 
 @router.post("/models")

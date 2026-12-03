@@ -62,7 +62,7 @@ export function setSessionToken(token: string): void {
   } catch { /* Storage availability must not prevent signing in or signing out. */ }
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<{ data: T; response: Response }> {
+async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (localToken) headers.set("X-NovelForge-Local-Token", localToken);
@@ -76,6 +76,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   } catch {
     throw new Error("Cannot reach the local service. Check its status and retry.");
   }
+  return response;
+}
+
+async function decode<T>(path: string, response: Response): Promise<{ data: T; response: Response }> {
   const text = await response.text();
   let data;
   try { data = text ? JSON.parse(text) : null; }
@@ -88,6 +92,17 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(`${data?.code ? `${data.code}: ` : ""}${data?.detail || `Request failed (HTTP ${response.status})`}`, response.status, data?.code);
   }
   return { data, response };
+}
+
+export async function request<T>(path: string, init: RequestInit = {}) {
+  return decode<T>(path, await send(path, init));
+}
+
+export async function download(path: string) {
+  const fullPath = `/api/v1${path}`;
+  const response = await send(fullPath, {});
+  if (!response.ok) await decode(fullPath, response);
+  return response.blob();
 }
 
 export function api<T>(path: string, init: RequestInit = {}) {

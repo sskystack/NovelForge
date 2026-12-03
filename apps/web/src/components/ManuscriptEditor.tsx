@@ -13,6 +13,10 @@ import { richCursor, textCursor, position, type Cursor } from "./memoryPosition"
 type Selection = {
   cursor: Cursor;
   text: string;
+  from: number;
+  to: number;
+  valid: () => boolean;
+  richNodes?: (replacement: string) => JSONContent[];
   replace: (text: string) => boolean;
   anchor?: { left: number; top: number };
 };
@@ -29,6 +33,7 @@ type Props = {
   version: number;
   savedLines: string[];
   dirty: boolean;
+  readOnly?: boolean;
 };
 
 function richSelection(editor: Editor, container: HTMLDivElement | null): Selection | null {
@@ -39,27 +44,27 @@ function richSelection(editor: Editor, container: HTMLDivElement | null): Select
   if (!text.trim()) return null;
   const bounds = container?.getBoundingClientRect();
   const caret = bounds && editor.view.coordsAtPos(to);
+  const valid = () => !editor.isDestroyed && editor.state.doc.eq(doc);
+  const richNodes = (replacement: string): JSONContent[] => {
+    const lines = replacement.split("\n");
+    if ($from.parent.type.spec.code || lines.length === 1)
+      return replacement ? [{ type: "text", text: replacement }] : [];
+    return lines.flatMap((line, index) => {
+      const nodes: JSONContent[] = [];
+      if (index > 0) nodes.push({ type: "hardBreak" });
+      if (line) nodes.push({ type: "text", text: line });
+      return nodes;
+    });
+  };
   return {
-    text, cursor: richCursor(editor),
+    text, from, to, valid, richNodes, cursor: richCursor(editor),
     anchor: bounds && caret ? {
       left: Math.max(0, Math.min(caret.left - bounds.left, bounds.width - 165)),
       top: caret.bottom - bounds.top + 6,
     } : undefined,
-    replace: (replacement) => {
-      if (editor.isDestroyed || !editor.state.doc.eq(doc)) return false;
-      const lines = replacement.split("\n");
-      const nodes: JSONContent[] = [];
-      if ($from.parent.type.spec.code || lines.length === 1) {
-        nodes.push({ type: "text", text: replacement });
-      } else {
-        lines.forEach((line, index) => {
-          if (index > 0) nodes.push({ type: "hardBreak" });
-          if (line) nodes.push({ type: "text", text: line });
-        });
-      }
-      return editor.commands.insertContentAt({ from, to }, nodes);
-    },
+    replace: (replacement) => valid() && editor.commands.insertContentAt({ from, to }, richNodes(replacement)),
   };
+
 }
 
 export function ManuscriptEditor(props: Props) {
@@ -68,6 +73,9 @@ export function ManuscriptEditor(props: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [cursor, setCursor] = useState(() => textCursor("", markdown));
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [annotations, setAnnotations] = useState<Selection[]>([]);
+  const [annotationError, setAnnotationError] = useState("");
   const [editing, setEditing] = useState<Selection | null>(null);
   const editor = useEditor({
     extensions: [
@@ -75,6 +83,7 @@ export function ManuscriptEditor(props: Props) {
       Markdown.configure({ markedOptions: { gfm: true } }),
     ],
     content: richContent,
+    editable: !props.readOnly,
     editorProps: {
       attributes: {
         "aria-label": "章节正文",
@@ -95,6 +104,41 @@ export function ManuscriptEditor(props: Props) {
       editor.commands.setContent(richContent, { emitUpdate: false });
   }, [editor, richContent]);
 
+  useEffect(() => { editor?.setEditable(!props.readOnly, false); }, [editor, props.readOnly]);
+
+  function addAnnotation(target: Selection) {
+    const existing = annotations.filter((item) => item.valid());
+    if (existing.some((item) => target.from < item.to && item.from < target.to)) {
+      setAnnotationError("这处选区与已有批注重叠。先移除其中一处，再添加。");
+      return;
+    }
+    setAnnotationError("");
+    setAnnotations([...existing, target].sort((a, b) => a.from - b.from));
+  }
+
+  function applyAnnotations(items: { target: Selection; replacement: string }[]) {
+    if (items.some(({ target }) => !target.valid())) return false;
+    const changes = [...items].sort((a, b) => b.target.from - a.target.from);
+    if (mode === "rich") {
+      if (!editor || editor.isDestroyed) return false;
+      const chain = editor.chain();
+      for (const { target, replacement } of changes) {
+        if (!target.richNodes) return false;
+        chain.insertContentAt({ from: target.from, to: target.to }, target.richNodes(preserveWhitespace(target.text, replacement)));
+      }
+      if (!chain.run()) return false;
+    } else {
+      let result = markdown;
+      for (const { target, replacement } of changes)
+        result = result.slice(0, target.from) + preserveWhitespace(target.text, replacement) + result.slice(target.to);
+      onMarkdownChange(result);
+    }
+    setSelected(null);
+    setAnnotations([]);
+    setBatchOpen(false);
+    return true;
+  }
+
   return (
     <div ref={container} className="selection-editor">
       {mode === "rich" ? (
@@ -105,6 +149,7 @@ export function ManuscriptEditor(props: Props) {
           className="markdown-editor"
           aria-label="Markdown 源码"
           value={markdown}
+          readOnly={props.readOnly}
           onChange={(event) => {
             setSelected(null);
             const field = event.currentTarget;
@@ -117,7 +162,8 @@ export function ManuscriptEditor(props: Props) {
             const current = textCursor(value.slice(0, from), value.slice(from));
             setCursor(current);
             setSelected(text.trim() ? {
-              text, cursor: current,
+              text, from, to, cursor: current,
+              valid: () => textarea.current?.value === value,
               replace: (replacement) => {
                 if (textarea.current?.value !== value) return false;
                 onMarkdownChange(value.slice(0, from) + replacement + value.slice(to));
@@ -129,16 +175,23 @@ export function ManuscriptEditor(props: Props) {
           spellCheck={false}
         />
       )}
-      {selected && !editing && (
-        <button
-          className="secondary selection-edit-trigger"
-          style={selected.anchor && { ...selected.anchor, right: "auto" }}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setEditing(selected)}
-        >
-          <Sparkles size={15} /> AI 编辑选中文字
-        </button>
+      {selected && !editing && !props.readOnly && (
+        <div className="selection-edit-trigger" style={selected.anchor && { ...selected.anchor, right: "auto" }}>
+          <button type="button" className="secondary" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditing(selected)}>
+            <Sparkles size={15} /> AI 编辑选中文字
+          </button>
+          <button type="button" className="secondary" onMouseDown={(event) => event.preventDefault()} onClick={() => addAnnotation(selected)}>
+            加入批注
+          </button>
+        </div>
       )}
+      {annotationError && <p role="alert">{annotationError}</p>}
+      {annotations.length > 0 && !props.readOnly && <div className="review-actions">
+        <button type="button" className="secondary" onClick={() => setBatchOpen(true)}>统一审阅批注（{annotations.length}）</button>
+        <button type="button" className="text-button" onClick={() => { setAnnotations([]); setAnnotationError(""); }}>清空批注</button>
+      </div>}
+      {batchOpen && <BatchEditDialog novelId={props.novelId} chapterId={props.chapterId} savedLines={props.savedLines}
+        annotations={annotations} onClose={() => setBatchOpen(false)} onApply={applyAnnotations} />}
       <ParagraphMemory path={`/novels/${props.novelId}/chapters/${props.chapterId}/memory`} cursor={cursor} savedLines={props.savedLines} version={props.version} dirty={props.dirty} />
       {editing && (
         <SelectionEditDialog
@@ -225,9 +278,7 @@ function SelectionEditDialog({
 
   const apply = () => {
     if (!replacement || busy) return;
-    const leading = target.text.match(/^\s*/)?.[0] ?? "";
-    const trailing = target.text.match(/\s*$/)?.[0] ?? "";
-    if (target.replace(leading + replacement.replace(/\r\n?/g, "\n") + trailing)) {
+    if (target.replace(preserveWhitespace(target.text, replacement))) {
       onApplied();
     } else {
       setReplacement("");
@@ -294,4 +345,87 @@ function SelectionEditDialog({
       </form>
     </dialog>
   );
+}
+
+
+function preserveWhitespace(original: string, replacement: string) {
+  const leading = original.match(/^\s*/)?.[0] || "";
+  const trailing = original.match(/\s*$/)?.[0] || "";
+  return leading + replacement.replace(/\r\n?/g, "\n") + trailing;
+}
+
+function BatchEditDialog({ annotations, novelId, chapterId, savedLines, onClose, onApply }: Pick<Props, "novelId" | "chapterId" | "savedLines"> & {
+  annotations: Selection[];
+  onClose: () => void;
+  onApply: (items: { target: Selection; replacement: string }[]) => boolean;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  const [rows, setRows] = useState(() => annotations.map((target) => ({
+    target, instruction: "", replacement: "", accepted: false, error: "",
+  })));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => { pending.current?.abort(); element?.close(); };
+  }, []);
+
+  async function suggest() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      for (const [i, row] of rows.entries()) {
+        if (!row.instruction.trim() || row.replacement || controller.signal.aborted) continue;
+        try {
+          if (!row.target.valid()) throw new Error("选区已变化，请重新选择正文。");
+          const { data } = await api<{ replacement: string }>(`/novels/${novelId}/ai/generations/edit-selection`, {
+            method: "POST", headers: csrfHeaders(), signal: controller.signal,
+            body: JSON.stringify({ chapter_id: chapterId, position: await position(row.target.cursor, savedLines),
+              selected_text: row.target.text.trim(), instructions: row.instruction.trim() }),
+          });
+          if (!controller.signal.aborted) setRows((current) => current.map((item, index) => index === i
+            ? { ...item, replacement: data.replacement, error: "" } : item));
+        } catch (err) {
+          if (!controller.signal.aborted) setRows((current) => current.map((item, index) => index === i
+            ? { ...item, error: err instanceof Error ? err.message : "无法生成修改建议。" } : item));
+        }
+      }
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  const accepted = rows.filter((row) => row.accepted && row.replacement);
+  return <dialog ref={dialog} className="selection-edit-dialog" aria-labelledby="batch-edit-title"
+    onCancel={(event) => {event.preventDefault();onClose();}}>
+    <h2 id="batch-edit-title">统一审阅批注</h2>
+    {rows.map((row, i) => <section className="review-panel" key={row.target.from}>
+      <h3>批注 {i + 1}</h3><pre>{row.target.text}</pre>
+      <label>修改要求<textarea rows={2} maxLength={2000} disabled={busy} value={row.instruction}
+        onChange={(event) => setRows((current) => current.map((item, index) => index === i
+          ? { ...item, instruction: event.target.value, replacement: "", accepted: false, error: "" } : item))} /></label>
+      {row.replacement && <>
+        <label>修改建议<textarea rows={3} disabled={busy} value={row.replacement}
+          onChange={(event) => setRows((current) => current.map((item, index) => index === i
+            ? { ...item, replacement: event.target.value } : item))} /></label>
+        <label><input type="checkbox" disabled={busy} checked={row.accepted} onChange={(event) =>
+          setRows((current) => current.map((item, index) => index === i ? { ...item, accepted: event.target.checked } : item))} />采纳这处</label>
+      </>}
+      {row.error && <p role="alert">{row.error}</p>}
+    </section>)}
+    {error && <p role="alert">{error}</p>}
+    <div className="selection-edit-actions">
+      <button type="button" className="secondary" onClick={onClose}>关闭</button>
+      <button type="button" className="secondary" disabled={busy || !rows.some((row) => row.instruction.trim() && !row.replacement)}
+        onClick={() => void suggest()}>{busy ? "正在生成…" : "生成批注建议"}</button>
+      <button type="button" className="primary" disabled={busy || !accepted.length}
+        onClick={() => { if (!onApply(accepted)) setError("正文已变化，本次修改未应用。请重新选区。"); }}>应用已采纳修改（{accepted.length}）</button>
+    </div>
+  </dialog>;
 }

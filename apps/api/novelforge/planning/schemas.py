@@ -98,6 +98,7 @@ class ChapterCreate(BaseModel):
 
 
 class ChapterUpdate(BaseModel):
+    plan: str | None = Field(default=None, max_length=12000)
     outline_node_id: UUID | None = None
     title: Title | None = None
     chapter_number: int | None = Field(default=None, ge=-2_147_483_648, le=2_147_483_647)

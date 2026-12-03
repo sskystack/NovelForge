@@ -11,6 +11,15 @@ import {
 } from "lucide-react";
 import { api, csrfHeaders } from "../api";
 
+const stages = [
+  ["planning", "规划"],
+  ["writing", "写稿"],
+  ["review", "审稿"],
+  ["revision", "改稿"],
+  ["import", "导入分析"],
+] as const;
+type ModelStage = typeof stages[number][0];
+
 type AISettings = {
   provider: string;
   base_url: string;
@@ -18,6 +27,7 @@ type AISettings = {
   embedding_model: string;
   timeout_seconds: number;
   api_key_configured: boolean;
+  stage_models?: Partial<Record<ModelStage, string>>;
 };
 type Server = {
   id: string;
@@ -195,21 +205,21 @@ export function SettingsDialog({
       setSettings(data);
       setApiKey("");
       setActiveProvider(data.provider);
-      setNotice("已保存，下一次写作请求将使用此模型。");
+      setNotice("模型设置已保存，下一次请求生效。");
       onSaved();
     });
   };
-  const testModel = () =>
+  const testModel = (model = settings.chat_model) =>
     void runAction(async () => {
       const { data } = await api<{ ok: boolean; message: string }>(
         "/settings/ai/test",
         { method: "POST", headers: csrfHeaders(), body: JSON.stringify({
-          provider: settings.provider, base_url: settings.base_url, chat_model: settings.chat_model,
+          provider: settings.provider, base_url: settings.base_url, chat_model: model,
           timeout_seconds: settings.timeout_seconds, ...(apiKey ? { api_key: apiKey } : {}),
         }) },
       );
       if (!data.ok) throw new Error(data.message);
-      setNotice(`连接成功 · ${settings.chat_model}`);
+      setNotice(`连接成功 · ${model}`);
     });
   const clearKey = () =>
     void runAction(async () => {
@@ -223,6 +233,24 @@ export function SettingsDialog({
       setNotice("已清除模型密钥。");
       onSaved();
     });
+  const addDeepWiki = () => void runAction(async () => {
+    const { data } = await api<Server>("/mcp/servers", {
+      method: "POST",
+      headers: csrfHeaders(),
+      body: JSON.stringify({
+        name: "DeepWiki",
+        transport: "streamable-http",
+        command: "",
+        args: [],
+        url: "https://mcp.deepwiki.com/mcp",
+        allowed_tools: ["read_wiki_structure", "read_wiki_contents", "ask_question"],
+        enabled: false,
+      }),
+    });
+    setServers(items => [...items, data]);
+    setNotice("已添加 DeepWiki。测试连接后可启用，只允许检索公开 GitHub 仓库资料。");
+  });
+
   const createServer = (event: FormEvent) => {
     event.preventDefault();
     void runAction(async () => {
@@ -403,7 +431,7 @@ export function SettingsDialog({
                   <p>
                     {settings.provider === "mock"
                       ? "当前回复为固定测试输出。连接模型服务后可进行真实生成。"
-                      : usesKey ? "已保存的密钥不会回传界面。留空表示保留该服务的密钥。" : "保存后，构思追问、正文生成和划词修改会使用所选模型。"}
+                      : usesKey ? "已保存的密钥不会回传界面。留空表示保留该服务的密钥。" : "保存后，未指定阶段模型的任务会使用此对话模型。"}
                   </p>
                 </div>
               </div>
@@ -475,6 +503,25 @@ export function SettingsDialog({
                   />
                 </label>}
               </div>
+              {settings.provider !== "mock" && <details>
+                <summary>按写作阶段选择模型</summary>
+                <div className="settings-form">
+                  <p className="field-hint">同一服务商可给各阶段指定模型。留空时使用上方的对话模型。</p>
+                  <datalist id="stage-model-ids">{models.map(id => <option key={id} value={id} />)}</datalist>
+                  {stages.map(([stage, label]) => <div className="form-columns" key={stage}>
+                    <label>{label}模型
+                      <input list="stage-model-ids" maxLength={200}
+                        value={settings.stage_models?.[stage] ?? ""}
+                        placeholder={settings.chat_model || "沿用对话模型"}
+                        onChange={event => setSettings({
+                          ...settings, stage_models: { ...settings.stage_models, [stage]: event.target.value },
+                        })} />
+                    </label>
+                    <button type="button" className="secondary" disabled={busy || !settings.stage_models?.[stage]?.trim()}
+                      onClick={() => testModel(settings.stage_models?.[stage]?.trim())}>测试{label}模型</button>
+                  </div>)}
+                </div>
+              </details>}
               {usesKey && <label>
                 API 密钥{" "}
                 <span className="muted">
@@ -524,7 +571,7 @@ export function SettingsDialog({
                   type="button"
                   className="secondary"
                   disabled={busy || !settings.chat_model}
-                  onClick={testModel}
+                  onClick={() => testModel()}
                 >
                   测试当前连接
                 </button>
@@ -544,6 +591,16 @@ export function SettingsDialog({
                     新连接默认禁用。只授权需要的工具；测试 stdio 会启动配置的本地命令。
                   </p>
                 </div>
+              </div>
+              <div className="info-card">
+                <div>
+                  <strong>快速添加只读工具</strong>
+                  <p>DeepWiki 可检索公开 GitHub 仓库资料。调用时查询会发送给外部服务。</p>
+                </div>
+                <button type="button" className="secondary" onClick={addDeepWiki}
+                  disabled={busy || servers.some(server => server.url === "https://mcp.deepwiki.com/mcp")}>
+                  添加 DeepWiki
+                </button>
               </div>
               <div className="server-list">
                 {servers.length === 0 && (

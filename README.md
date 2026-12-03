@@ -119,7 +119,7 @@ You write the story and approve its facts. The assistant helps retrieve context,
 - **Follow the execution.** Persistent tasks record model steps, function calls, observations, and cited sources.
 - **Keep tasks bounded.** Runs have round, tool-call, time, and token budgets, with cancellation and visible terminal states.
 - **Approve consequential actions.** Write tools require approval bound to the exact arguments. A canon proposal still needs separate author adoption.
-- **Connect trusted MCP servers.** The official SDK supports stdio and Streamable HTTP. Connections start disabled with empty allowlists; external calls require explicit approval and per-run opt-in.
+- **Connect trusted MCP servers.** The official SDK supports stdio and Streamable HTTP. In **设置与连接 → MCP 工具**, **添加 DeepWiki** adds a disabled preset for public GitHub repositories, with three read/query tools on its allowlist. Enable the connection, opt into MCP for the task, and approve the call before sending the query to DeepWiki.
 - **Choose the model that helps write your book.** Start with the built-in demo, use your Codex CLI login, connect to the DeepSeek API, or run Gemma through Ollama on your Mac. A custom OpenAI-compatible endpoint is also available.
 
 <p align="center">
@@ -135,8 +135,9 @@ NovelForge currently acts as an **MCP client**. An MCP server exposing your libr
 ### 4. Local storage and a self-contained desktop runtime
 
 - **Keep projects on your Mac.** The app bundles its local API and uses SQLite; end users do not need to run Python, a database server, or Docker.
+- **Open your local workspace directly.** The Mac app opens without registering or entering a NovelForge password. It brings novels from earlier accounts in the same desktop database into one library. Browser development sessions still use account sign-in.
 - **Preserve data across upgrades.** Recognized legacy databases are backed up before versioned migrations. Project archives support engineering backup and import/export.
-- **Read or export a book’s memory.** Open **陪我理故事 → 这本书的记忆文件** for five Markdown documents covering the book, characters, chapters, events and open threads, plus a JSONL index of saved paragraphs. The project ZIP includes all six under `memory/`. Export through the authenticated `GET /api/v1/novels/{novel_id}/export` endpoint or the project archive CLI.
+- **Read or export a book’s memory.** Open **陪我理故事 → 这本书的记忆文件** for five Markdown documents covering the book, characters, chapters, events and open threads, plus a JSONL index of saved paragraphs. The project ZIP includes all six under `memory/`. Choose **作品导出与恢复 → 备份工程 ZIP** in the sidebar to save it.
 - **Keep the service local.** The sidecar uses a dynamic loopback port and per-launch authorization, and shuts down with the app.
 - **Know where a request goes.** DeepSeek receives the writing context sent in an API request. The Codex CLI launches on your Mac and its model service receives the request. To run inference on your Mac, select a locally installed Gemma model on a local server. MCP tools can also send arguments to their configured servers.
 
@@ -196,20 +197,31 @@ Choose **读取模型列表** to fetch the available IDs, or type one directly i
 3. The default demo uses built-in questions without a model key. Connect a writing model under **设置与连接** for personalized follow-ups. Recording an answer and continuing, or choosing **请 AI 换个角度问**, can then send your premise, relevant notes and current input to that provider. Opting into chapter context also includes the chapter ending and its memory.
 4. Write and save a chapter in **书稿**. Use paragraph memory to track changes, **知识与设定** to add reference text, and **创作助手** to inspect sources and approve proposed actions.
 
+### Resume, review and deliver your work
+
+- Reopen the workspace to return to the last available book and chapter. If a local draft conflicts with a saved version, compare the two, continue in the draft’s original format or merge them in Markdown. Choose **保存** to create a version.
+- In **本章计划**, compare or combine directions and confirm your scene plan. Save the chapter, choose **开始审稿与定稿**, and resolve any pending analysis proposals. In **定稿前核对**, load the confirmed end-of-chapter memory, optionally record a change against its source paragraph, tick the review checkbox and choose **确认定稿**. Use **重开修改** to return it to draft status. For batch edits, add non-overlapping selections to **统一审阅批注**, enter an instruction for each, and apply the suggestions you accept.
+- Use **作品导出与恢复** in the sidebar to export saved chapters as TXT or Markdown, or download a project ZIP. Restore a NovelForge ZIP (up to 25 MiB) as a separate project using **从工程 ZIP 恢复副本**.
+- Open **陪我理故事 → 这本书的记忆文件 → 待核记忆** to compare an entry with its current source, confirm it again or discard it.
+
+Under **设置与连接 → 模型服务 → 按写作阶段选择模型**, assign separate model IDs from the same provider for planning, drafting, reviewing, editing, and manuscript analysis. Test each assignment individually. Empty fields use the provider’s default chat model.
+
 ### Start from an existing manuscript
 
-1. Connect a writing model under **设置与连接**, then open **导入书稿 / 参考书构思** in the sidebar. Choose an import mode, enter the book title and paste the text or select a UTF-8 `.txt`, `.md` or `.markdown` file (up to 2,000,000 characters).
-2. Check the chapter headings. NovelForge recognizes lines such as `第一章 归来`, `Chapter 2` and Markdown headings from `#` through `###`. With no recognized headings, the manuscript becomes one chapter.
-3. Choose **分析书稿**. NovelForge sends the manuscript to the selected model in reading order, in batches. Review its plot summary, setting, character states, unresolved threads and chapter summaries. The book is added to your library when you confirm creation.
+1. Open **导入书稿 / 参考书构思** in the sidebar. Enter the title and paste text or select a UTF-8 TXT, MD, MARKDOWN, or EPUB file (up to 2,000,000 characters of text). EPUB text is extracted locally in reading order, with images and scripts omitted.
+2. Preview the chapter split and adjust titles or boundaries. You can import the original text without configuring a model.
+3. Optional AI analysis sends manuscript batches to your selected model in reading order. Completed batches are saved locally. After closing the dialog, re-enter the same title, text, import mode and chapter boundaries to resume. Stopping the wait can leave the current request running. Edit or remove proposed states and threads before creating the project. Reference-book ideation requires a model.
 
 | What you want to do | What the new book contains |
 | --- | --- |
-| **续写已有书稿** (continue your manuscript) | Choose **导入并创建续写** to keep the original text and chapter summaries in order and add a blank chapter at the end. You can refer to the imported character states and open threads as you continue writing. |
+| **续写已有书稿** (continue your manuscript) | After checking the chapter split, choose **直接导入原稿** to import the text and open a blank continuation chapter without a model. To include reviewed summaries, character states and unresolved threads, run the analysis first and choose **导入并创建续写**. |
 | **参考书稿构思新作** (use a book as a reference) | The model proposes two or three new story directions. Pick one and choose **创建原创作品**. The new book has the selected title, premise and setting, and opens with a blank first chapter. |
 
 ---
 
 ## Verification and current limits
+
+The 2026-12-03 writing workflow update passed 132 backend tests, 57 frontend tests, and the production build. The Apple Silicon DMG passed bundled component and ad-hoc signature checks. The GitHub release workflow uploads the installer and its SHA-256 checksum after packaging and sidecar smoke tests pass for a version tag.
 
 The **2026-12-02** development build passed **123 backend and 49 frontend tests**. The following checks used the browser, the packaged app’s sidecar, or protocol test fixtures as indicated.
 

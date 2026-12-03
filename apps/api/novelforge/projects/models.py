@@ -62,3 +62,12 @@ class Novel(Base):
     )
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     owner: Mapped[User] = relationship(back_populates="novels")
+
+
+class ImportCheckpoint(Base):
+    __tablename__ = "import_checkpoints"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    completed: Mapped[int]
+    progress: Mapped[dict[str, object]] = mapped_column(json_type)

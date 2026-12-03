@@ -35,10 +35,18 @@ import { AgentWorkspace } from "./components/AgentWorkspace";
 import { KnowledgeWorkspace } from "./components/KnowledgeWorkspace";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { BookStoryGuide } from "./components/StoryGuide";
+import { ProjectArchive } from "./components/ProjectArchive";
 import { BookImport } from "./components/BookImport";
 import { ProjectOnboarding } from "./components/ProjectOnboarding";
 import { savedParagraphs } from "./components/memoryPosition";
 import { ManuscriptEditor } from "./components/ManuscriptEditor";
+
+import { ChapterFinalize } from "./components/ChapterFinalize";
+import { ChapterPlan } from "./components/ChapterPlan";
+import type { ChapterChanges } from "./components/ChapterPlan";
+import { DraftComparison } from "./components/LocalDraft";
+import { clearUnchangedDraft, draftKey, readDrafts, storeDraft } from "./components/draftStore";
+import type { Draft } from "./components/draftStore";
 
 type User = { id: string; email: string; display_name: string };
 type Novel = { id: string; title: string; premise: string; status: string };
@@ -46,6 +54,7 @@ type Chapter = {
   id: string;
   title: string;
   chapter_number: number | null;
+  outline_node_id?: string | null;
   current_version: number;
   status: string;
   summary: string;
@@ -58,6 +67,16 @@ type Version = {
   markdown: string | null;
   created_at: string;
 };
+function versionDraft(version: Version, base: string): Draft {
+  return {
+    mode: version.content_format === "markdown" ? "markdown" : "rich",
+    markdown: version.markdown || "",
+    richContent: version.tiptap_json || { type: "doc", content: [] },
+    base,
+    updated: 0,
+  };
+}
+
 type Mode = "rich" | "markdown";
 type Generation = {
   id: string;
@@ -236,6 +255,11 @@ function Workspace({
   });
   const [markdown, setMarkdown] = useState("");
   const [etag, setEtag] = useState("");
+  const [comparison, setComparison] = useState<Draft | null>(null);
+  const [draftStored, setDraftStored] = useState(false);
+  const loadedDraft = useRef<{ key: string; raw: string } | null>(null);
+  const ownedDraft = useRef<string | null>(null);
+  const latestTyping = useRef<Draft | null>(null);
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -282,21 +306,21 @@ function Workspace({
   }, [refreshProvider]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (dirtyRef.current || mutation.current) {
+      if ((dirtyRef.current && !draftStored) || mutation.current) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+  }, [draftStored]);
   const setDocumentDirty = useCallback((value: boolean) => {
     if (value) editRevision.current += 1;
     dirtyRef.current = value;
     setDirty(value);
   }, []);
   const canNavigate = () => {
-    if (dirtyRef.current || mutation.current) {
+    if ((dirtyRef.current && !draftStored) || mutation.current) {
       setError(
         "请先保存当前修改，再切换章节、创建作品或退出。",
       );
@@ -346,28 +370,47 @@ function Workspace({
           throw new Error(
             "章节在加载时已更新，请重新选择章节。",
           );
+        const currentEtag =
+          detail.response.headers.get("ETag") || `"${detail.data.current_version}"`;
         setChapter(detail.data);
-        setEtag(
-          detail.response.headers.get("ETag") ||
-            `"${detail.data.current_version}"`,
-        );
+        const saved = versionDraft(latest, currentEtag);
+        const pending = readDrafts(draftKey(user.id, selected.id)).find(({ draft }) => {
+          if (draft.mode !== saved.mode) return true;
+          return draft.mode === "markdown" ? draft.markdown !== saved.markdown
+            : JSON.stringify(draft.richContent) !== JSON.stringify(saved.richContent);
+        });
+        const document = pending?.draft || saved;
+        loadedDraft.current = pending ?? null;
+        ownedDraft.current = null;
+        latestTyping.current = pending?.draft ?? null;
+        setMode(document.mode);
+        setMarkdown(document.markdown);
+        setRichContent(document.richContent);
+        setEtag(document.base);
         setVersions(history.data);
-        if (latest.content_format === "markdown") {
-          setMode("markdown");
-          setMarkdown(latest.markdown || "");
-          setRichContent({ type: "doc", content: [] });
-        } else {
-          const content = latest.tiptap_json || { type: "doc", content: [] };
-          setMode("rich");
-          setRichContent(content);
-          setMarkdown(serializeMarkdown(content));
-        }
+        setDraftStored(Boolean(pending));
+        setComparison(pending && document.base !== currentEtag ? saved : null);
+        try {
+          localStorage.setItem(`novelforge.last-project:${user.id}`, selectedNovel.id);
+          localStorage.setItem(`novelforge.last-chapter:${user.id}:${selectedNovel.id}`, selected.id);
+        } catch { /* Position is optional when storage is unavailable. */ }
         setGeneration(null);
         setAnalysis(null);
         setAnalysisProposals([]);
         setBusyAI(false);
-        setDocumentDirty(false);
-        setNotice("");
+        setDocumentDirty(Boolean(pending));
+        setNotice(pending ? "已恢复本地草稿" : "");
+        if (detail.data.status === "review") {
+          try {
+            const { data: pendingProposals } = await api<AnalysisProposal[]>(
+              `/novels/${selectedNovel.id}/ai/analysis-proposals?chapter_version_id=${latest.id}&status=pending`,
+            );
+            if (requestId !== selection.current) return;
+            setAnalysisProposals(pendingProposals);
+          } catch {
+            if (requestId === selection.current) setError("无法读取这章的待审核提案。");
+          }
+        }
       } catch (requestError) {
         if (requestId === selection.current)
           setError(
@@ -379,7 +422,7 @@ function Workspace({
         if (requestId === selection.current) setSelecting(false);
       }
     },
-    [setDocumentDirty],
+    [setDocumentDirty, user.id],
   );
 
   const loadProject = useCallback(
@@ -406,7 +449,10 @@ function Workspace({
         setAnalysis(null);
         setAnalysisProposals([]);
         setBusyAI(false);
-        const target = items[preferLast ? items.length - 1 : 0];
+        let lastChapter: string | null = null;
+        try { lastChapter = localStorage.getItem(`novelforge.last-chapter:${user.id}:${selected.id}`); }
+        catch { /* Fall back to the first chapter. */ }
+        const target = preferLast ? items.at(-1) : items.find((item) => item.id === lastChapter) || items[0];
         if (target) await loadChapterFor(selected, target, requestId);
         else {
           setEtag("");
@@ -425,7 +471,7 @@ function Workspace({
         if (requestId === selection.current) setSelecting(false);
       }
     },
-    [loadChapterFor, setDocumentDirty],
+    [loadChapterFor, setDocumentDirty, user.id],
   );
   const loadChapter = async (selected: Chapter) => {
     if (novel && canNavigate()) await loadChapterFor(novel, selected);
@@ -437,7 +483,11 @@ function Workspace({
       .then(async (result) => {
         if (active) {
           setNovels(result.data);
-          if (result.data[0]) await loadProject(result.data[0]);
+          let lastProject: string | null = null;
+          try { lastProject = localStorage.getItem(`novelforge.last-project:${user.id}`); }
+          catch { /* Fall back to the first project. */ }
+          const selected = result.data.find((item) => item.id === lastProject) || result.data[0];
+          if (selected) await loadProject(selected);
         }
       })
       .catch((requestError) => {
@@ -454,7 +504,7 @@ function Workspace({
     return () => {
       active = false;
     };
-  }, [loadProject]);
+  }, [loadProject, user.id]);
 
   const createNovel = async (event: FormEvent) => {
     event.preventDefault();
@@ -499,11 +549,33 @@ function Workspace({
     }
   };
 
+  const recordDraft = (document: Pick<Draft, "mode" | "markdown" | "richContent">, base = etag) => {
+    setDocumentDirty(true);
+    setNotice("");
+    if (!chapter) return;
+    latestTyping.current = { ...document, base, updated: Date.now() };
+    try {
+      const key = storeDraft(draftKey(user.id, chapter.id), latestTyping.current);
+      ownedDraft.current = key;
+      setDraftStored(true);
+    } catch {
+      setDraftStored(false);
+      setError("本机草稿未能保存。请保持编辑器打开并手动保存。");
+    }
+  };
+
   const switchMode = (nextMode: Mode) => {
     if (nextMode === mode) return;
     try {
-      if (nextMode === "markdown") setMarkdown(serializeMarkdown(richContent));
-      else setRichContent(parseMarkdown(markdown));
+      if (nextMode === "markdown") {
+        const value = serializeMarkdown(richContent);
+        setMarkdown(value);
+        recordDraft({ mode: nextMode, markdown: value, richContent });
+      } else {
+        const value = parseMarkdown(markdown);
+        setRichContent(value);
+        recordDraft({ mode: nextMode, markdown, richContent: value });
+      }
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -513,12 +585,47 @@ function Workspace({
       return;
     }
     setMode(nextMode);
-    setDocumentDirty(true);
-    setNotice("");
+  };
+
+  const updateChapterDetails = async (changes: ChapterChanges) => {
+    if (!novel || !chapter || dirtyRef.current || mutation.current) return;
+    const path = `/novels/${novel.id}/chapters/${chapter.id}`;
+    mutation.current = true;
+    setSaving(true);
+    try {
+      const result = await api<Chapter>(path, {
+        method: "PATCH",
+        headers: { ...csrfHeaders(), "If-Match": etag },
+        body: JSON.stringify(changes),
+      });
+      setChapter(result.data);
+      setEtag(result.response.headers.get("ETag") || `"${result.data.current_version}"`);
+      setChapters((items) => items.map((item) => item.id === result.data.id ? result.data : item)
+        .sort((a, b) => (a.chapter_number ?? Infinity) - (b.chapter_number ?? Infinity)));
+      setGeneration(null);
+      setAnalysis(null);
+      setAnalysisProposals([]);
+      try { setVersions((await api<Version[]>(path + "/versions")).data); }
+      catch { setVersions([]); setError("章节已保存，版本列表暂时无法更新。"); }
+    } finally {
+      mutation.current = false;
+      setSaving(false);
+    }
+  };
+
+  const resolveComparison = (replacement?: string) => {
+    if (!comparison) return;
+    const nextMode = replacement === undefined ? mode : "markdown";
+    const nextMarkdown = replacement ?? markdown;
+    setMode(nextMode);
+    setMarkdown(nextMarkdown);
+    setEtag(comparison.base);
+    recordDraft({ mode: nextMode, markdown: nextMarkdown, richContent }, comparison.base);
+    setComparison(null);
   };
 
   const save = async () => {
-    if (!novel || !chapter || !etag || mutation.current) return;
+    if (!novel || !chapter || !etag || mutation.current || comparison) return;
     mutation.current = true;
     setSaving(true);
     const revision = editRevision.current;
@@ -546,8 +653,25 @@ function Workspace({
       setAnalysis(null);
       setAnalysisProposals([]);
       if (revision === editRevision.current) {
+        try {
+          if (ownedDraft.current) localStorage.removeItem(ownedDraft.current);
+          if (loadedDraft.current) clearUnchangedDraft(loadedDraft.current);
+        } catch { /* Saved server version remains durable. */ }
+        ownedDraft.current = null;
+        loadedDraft.current = null;
+        latestTyping.current = null;
+        setDraftStored(false);
         setDocumentDirty(false);
         setNotice("已保存");
+      } else if (latestTyping.current) {
+        latestTyping.current = { ...latestTyping.current, base: result.response.headers.get("ETag") || `"${result.data.current_version}"` };
+        try {
+          ownedDraft.current = storeDraft(draftKey(user.id, chapter.id), latestTyping.current);
+          setDraftStored(true);
+        } catch {
+          setDraftStored(false);
+          setError("最新草稿未能写入本机，请重新保存。");
+        }
       }
       try {
         setVersions(
@@ -563,14 +687,19 @@ function Workspace({
         );
       }
     } catch (requestError) {
-      if (
-        requestError instanceof Error &&
-        requestError.message.includes("CHAPTER_VERSION_CONFLICT")
-      )
-        setError(
-          "章节已在其他位置更新。当前草稿已保留，请核对最新版本后再保存。",
-        );
-      else
+      if (requestError instanceof ApiError && requestError.code === "CHAPTER_VERSION_CONFLICT") {
+        try {
+          const path = `/novels/${novel.id}/chapters/${chapter.id}`;
+          const { data: detail } = await api<Chapter>(path);
+          const { data: history } = await api<Version[]>(path + "/versions");
+          const version = history.find((item) => item.version_number === detail.current_version);
+          if (!version) throw new Error("对照版本正在更新，请重试。");
+          setVersions(history);
+          setComparison(versionDraft(version, `"${detail.current_version}"`));
+        } catch {
+          setError("无法取得用于比较的服务器版本。本地草稿已保留，请重试保存。");
+        }
+      } else
         setError(
           requestError instanceof Error ? requestError.message : "保存失败。",
         );
@@ -581,7 +710,7 @@ function Workspace({
   };
 
   const restore = async (version: Version) => {
-    if (!novel || !chapter || !canNavigate()) return;
+    if (!novel || !chapter || dirtyRef.current || !canNavigate()) return;
     mutation.current = true;
     setSaving(true);
     setError("");
@@ -735,7 +864,7 @@ function Workspace({
   };
 
   const applySummaryCandidate = async () => {
-    if (!novel || !chapter || !analysis || !canNavigate()) return;
+    if (!novel || !chapter || !analysis || dirtyRef.current || !canNavigate()) return;
     if (analysis.chapter_version_id !== versions[0]?.id) {
       setError(
         "这份分析来自旧版本，请重新分析最新保存的正文。",
@@ -934,6 +1063,13 @@ function Workspace({
             <button type="button" className="text-button" onClick={() => {
               if (canNavigate()) setImportOpen(true);
             }}>导入书稿 / 参考书构思</button>
+            <ProjectArchive novel={novel} onRestored={(created) => {
+              setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+              if (!mutation.current && (!dirtyRef.current || draftStored)) {
+                setView("manuscript");
+                void loadProject(created);
+              }
+            }} />
             <div className="project-list">
               {novels.map((item) => (
                 <button
@@ -1100,7 +1236,7 @@ function Workspace({
                       <button
                         className="primary"
                         title="保存（⌘S）"
-                        disabled={!dirty || !chapter || saving}
+                        disabled={!dirty || !chapter || saving || Boolean(comparison)}
                         onClick={() => void save()}
                       >
                         <Save size={15} /> 保存
@@ -1118,6 +1254,7 @@ function Workspace({
                           <button
                             className={mode === "rich" ? "active" : ""}
                             aria-pressed={mode === "rich"}
+                            disabled={chapter.status === "completed" && !dirty}
                             onClick={() => switchMode("rich")}
                           >
                             富文本
@@ -1125,6 +1262,7 @@ function Workspace({
                           <button
                             className={mode === "markdown" ? "active" : ""}
                             aria-pressed={mode === "markdown"}
+                            disabled={chapter.status === "completed" && !dirty}
                             onClick={() => switchMode("markdown")}
                           >
                             Markdown
@@ -1134,6 +1272,31 @@ function Workspace({
                           {wordCount.toLocaleString()} 字 / 词
                         </span>
                       </div>
+                      <ChapterPlan
+                        key={chapter.id}
+                        novelId={novel.id}
+                        chapter={chapter}
+                        hasBody={Boolean((mode === "markdown" ? markdown : serializeMarkdown(richContent)).trim())}
+                        dirty={dirty}
+                        offline={provider === "mock"}
+                        blocked={saving || busyAI || selecting}
+                        onUpdate={updateChapterDetails}
+                        onReview={() => {
+                          requestAnimationFrame(() => document.getElementById("chapter-review-actions")?.scrollIntoView({ block: "center" }));
+                        }}
+                        onNext={() => {
+                          const next = chapters[chapters.findIndex((item) => item.id === chapter.id) + 1];
+                          if (next) void loadChapter(next);
+                          else void createChapter();
+                        }}
+                      />
+                      {comparison && <DraftComparison
+                        local={{ mode, markdown, richContent, base: etag, updated: 0 }}
+                        latest={comparison}
+                        onKeep={() => resolveComparison()}
+                        onMerge={resolveComparison}
+                        onDismiss={() => setComparison(null)}
+                      />}
                       <div className="manuscript-page">
                         <ManuscriptEditor
                           key={`${chapter.id}:${mode}`}
@@ -1145,16 +1308,15 @@ function Workspace({
                           version={chapter.current_version}
                           savedLines={savedLines}
                           dirty={dirty}
+                          readOnly={chapter.status === "completed" && !dirty}
                           demo={provider === "mock"}
                           onRichChange={(value) => {
                             setRichContent(value);
-                            setDocumentDirty(true);
-                            setNotice("");
+                            recordDraft({ mode, markdown, richContent: value });
                           }}
                           onMarkdownChange={(value) => {
                             setMarkdown(value);
-                            setDocumentDirty(true);
-                            setNotice("");
+                            recordDraft({ mode, markdown: value, richContent });
                           }}
                         />
                       </div>
@@ -1166,7 +1328,7 @@ function Workspace({
                         </span>
                         <span>
                           {dirty
-                            ? "当前草稿尚未保存"
+                            ? draftStored ? "草稿已保存在本机，尚未写入版本历史" : "当前草稿尚未保存"
                             : "所有修改已保存到本地"}
                         </span>
                       </footer>
@@ -1184,10 +1346,10 @@ function Workspace({
                       </button>
                     </div>
                   )}
-                  <div className="ai-actions">
+                  <div className="ai-actions" id="chapter-review-actions">
                     <button
                       className="secondary"
-                      disabled={busyAI || dirty || saving || !chapter}
+                      disabled={busyAI || dirty || saving || !chapter || chapter.status === "completed"}
                       onClick={() => void generateDraft()}
                     >
                       <Sparkles size={15} /> 生成预览
@@ -1205,6 +1367,19 @@ function Workspace({
                       </span>
                     )}
                   </div>
+                  {chapter?.status === "review" && (
+                    <ChapterFinalize
+                      key={`${chapter.id}:${chapter.current_version}`}
+                      path={`/novels/${novel.id}/chapters/${chapter.id}/memory`}
+                      version={chapter.current_version}
+                      lines={savedLines}
+                      blocked={dirty || saving || busyAI || analysisProposals.some((item) => item.status === "pending")}
+                      onFinalize={async () => {
+                        await updateChapterDetails({ status: "completed" });
+                        setNotice("已定稿，可以继续下一章。");
+                      }}
+                    />
+                  )}
                   {generation?.status === "succeeded" && (
                     <section className="review-panel">
                       <div className="review-heading">
@@ -1238,21 +1413,21 @@ function Workspace({
                       </div>
                     </section>
                   )}
-                  {analysis && (
+                  {(analysis || analysisProposals.length > 0) && (
                     <section className="review-panel">
                       <div className="review-heading">
                         <h2>版本分析</h2>
                         <span>
-                          {analysis.proposal_ids.length} 条待审提案
+                          {analysisProposals.length} 条待审提案
                         </span>
                       </div>
                       <p className="analysis-summary">
-                        {analysis.summary_candidate}
+                        {analysis?.summary_candidate}
                       </p>
                       <div className="review-actions">
                         <button
                           className="secondary"
-                          disabled={dirty || saving}
+                          disabled={dirty || saving || !analysis}
                           onClick={() => void applySummaryCandidate()}
                         >
                           <Check size={15} /> 采纳摘要

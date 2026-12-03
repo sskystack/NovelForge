@@ -72,12 +72,16 @@ def test_selection_edit_sends_only_selection_and_does_not_write(client, monkeypa
             calls.append((messages, options))
             return ChatResponse(content="雾悄悄漫上了桥。")
 
-    monkeypatch.setattr(
-        "novelforge.ai.generation_service.effective_settings",
-        lambda db, owner_id, settings: settings.model_copy(update={
-            "ai_provider": "openai-compatible"
-        }),
+    configured = client.patch(
+        "/api/v1/settings/ai",
+        headers=headers(client),
+        json={
+            "provider": "openai-compatible",
+            "chat_model": "default-model",
+            "stage_models": {"revision": "revision-model"},
+        },
     )
+    assert configured.status_code == 200, configured.text
     monkeypatch.setattr(
         "novelforge.ai.generation_service.create_chat_provider", lambda settings: EditingProvider()
     )
@@ -100,5 +104,6 @@ def test_selection_edit_sends_only_selection_and_does_not_write(client, monkeypa
         "selected_text": "桥上有雾。", "instructions": "增强画面感",
     }
     assert "tools" not in options
+    assert options["model"] == "revision-model"
     current = client.get(f"/api/v1/novels/{novel_id}/chapters/{chapter['id']}").json()
     assert current["current_version"] == 1

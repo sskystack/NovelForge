@@ -51,7 +51,7 @@ def ask(
     db: Session = Depends(get_db),
     _csrf: None = Depends(require_csrf),
 ):
-    settings = effective_settings(db, user.id, request.app.state.settings)
+    settings = effective_settings(db, user.id, request.app.state.settings, stage="planning")
     context = payload.model_dump(exclude={"novel_id", "chapter_id"})
     if payload.novel_id is not None and payload.chapter_id is not None:
         chapter = get_chapter(db, user, payload.novel_id, payload.chapter_id)

@@ -39,53 +39,58 @@ function enterManuscript() {
   fireEvent.change(screen.getByLabelText("书稿正文"), { target: { value: source.text } });
 }
 
-function submitAnalysis() {
-  fireEvent.click(screen.getByRole("button", { name: "分析书稿" }));
+const boundaries = [{ offset: 0, title: "第一章" }];
+const progress = (analysis: typeof report) => ({ completed: 1, total: 1, analysis });
+async function submitAnalysis() {
+  fireEvent.click(screen.getByRole("button", { name: "预览分章" }));
+  fireEvent.click(await screen.findByRole("button", { name: "分析书稿" }));
 }
 
 describe("Book import", () => {
   it("analyzes only when requested and creates a continuation after explicit review", async () => {
     document.cookie = "novelforge_csrf=import-token";
     const fetch = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(json({ ...report, variants: [] }))
+      .mockResolvedValueOnce(json(boundaries))
+      .mockResolvedValueOnce(json(progress({ ...report, variants: [] })))
       .mockResolvedValueOnce(json(novel, 201));
     const onCreated = vi.fn();
     const onClose = vi.fn();
     render(<BookImport onClose={onClose} onCreated={onCreated} />);
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "分析书稿" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "预览分章" }).disabled).toBe(true);
     enterManuscript();
     expect(fetch).not.toHaveBeenCalled();
-    submitAnalysis();
+    await submitAnalysis();
     expect(await screen.findByText(/将导入 1 章/)).toBeTruthy();
     expect(screen.getByText("剧情概览")).toBeTruthy();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith("/api/v1/book-import/analyze", expect.objectContaining({
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledWith("/api/v1/book-import/analyze/step", expect.objectContaining({
       method: "POST",
-      body: JSON.stringify(source),
+      body: JSON.stringify({ ...source, boundaries }),
       headers: expect.objectContaining({ "x-csrf-token": "import-token" }),
       signal: expect.any(AbortSignal),
     }));
     fireEvent.click(screen.getByRole("button", { name: "导入并创建续写" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(novel));
     expect(onClose).toHaveBeenCalledOnce();
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toMatchObject({
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toMatchObject({
       ...source,
       analysis: { ...report, variants: [] },
       request_id: expect.stringMatching(/^[\da-f-]{36}$/),
     });
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).not.toHaveProperty("variant_index");
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).not.toHaveProperty("variant_index");
   });
 
   it("requires a variant and reuses the same create request ID on retry", async () => {
     const fetch = vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(json(report))
+      .mockResolvedValueOnce(json(boundaries))
+      .mockResolvedValueOnce(json(progress(report)))
       .mockResolvedValueOnce(json({ detail: "暂时无法创建" }, 503))
       .mockResolvedValueOnce(json({ ...novel, title: "集邮者" }, 201));
     const onCreated = vi.fn();
     render(<BookImport onClose={vi.fn()} onCreated={onCreated} />);
     enterManuscript();
     fireEvent.click(screen.getByRole("radio", { name: /参考书稿构思新作/ }));
-    submitAnalysis();
+    await submitAnalysis();
     const create = await screen.findByRole<HTMLButtonElement>("button", { name: "创建原创作品" });
     expect(create.disabled).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /集邮者/ }));
@@ -93,25 +98,41 @@ describe("Book import", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("暂时无法创建");
     fireEvent.click(create);
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ ...novel, title: "集邮者" }));
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toMatchObject({ mode: "reference", variant_index: 1 });
-    expect(fetch.mock.calls[1][1]?.body).toBe(fetch.mock.calls[2][1]?.body);
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toMatchObject({ mode: "reference", variant_index: 1 });
+    expect(fetch.mock.calls[2][1]?.body).toBe(fetch.mock.calls[3][1]?.body);
   });
 
-  it("abort stops waiting, preserves the draft and ignores a late analysis result", async () => {
+  it("stops before requesting any later batch and can resume", async () => {
     let finish: (response: Response) => void = () => {};
     const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json(boundaries))
       .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-      .mockResolvedValueOnce(json({ ...report, variants: [] }));
+      .mockResolvedValueOnce(json(progress(report)));
     render(<BookImport onClose={vi.fn()} onCreated={vi.fn()} />);
     enterManuscript();
-    submitAnalysis();
+    await submitAnalysis();
     fireEvent.click(screen.getByRole("button", { name: "停止等待" }));
-    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
-    expect(screen.getByLabelText<HTMLTextAreaElement>("书稿正文").value).toBe(source.text);
-    finish(json({ ...report, plot: "已取消的老结果" }));
-    submitAnalysis();
-    expect(await screen.findByText(report.plot)).toBeTruthy();
-    expect(screen.queryByText("已取消的老结果")).toBeNull();
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    finish(json({ completed: 0, total: 1, analysis: null }));
+    fireEvent.click(screen.getByRole("button", { name: "分析书稿" }));
+    expect((await screen.findByLabelText<HTMLTextAreaElement>("剧情概览")).value).toBe(report.plot);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("imports corrected boundaries without invoking a model", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json(boundaries))
+      .mockResolvedValueOnce(json(novel, 201));
+    const onCreated = vi.fn();
+    render(<BookImport onClose={vi.fn()} onCreated={onCreated} />);
+    enterManuscript();
+    fireEvent.click(screen.getByRole("button", { name: "预览分章" }));
+    fireEvent.change(await screen.findByLabelText("章名"), { target: { value: "改过的章名" } });
+    fireEvent.click(screen.getByRole("button", { name: "直接导入原稿" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(novel));
+    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toMatchObject({
+      ...source, analysis: null, boundaries: [{ offset: 0, title: "改过的章名" }],
+    });
   });
 
   it("loads UTF-8 Markdown and keeps its draft when decoding an invalid file fails", async () => {
@@ -133,13 +154,13 @@ describe("Book import", () => {
   });
 
   it("shows how to recover from using the mock model and leaves inputs in place", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json(boundaries)).mockResolvedValueOnce(
       json({ code: "MODEL_REQUIRED", detail: "请先在设置中连接写作模型。" }, 422),
     );
     render(<BookImport onClose={vi.fn()} onCreated={vi.fn()} />);
     enterManuscript();
-    submitAnalysis();
+    await submitAnalysis();
     expect((await screen.findByRole("alert")).textContent).toContain("设置与连接");
-    expect(screen.getByLabelText<HTMLTextAreaElement>("书稿正文").value).toBe(source.text);
+    expect(screen.getByLabelText<HTMLInputElement>("章名").value).toBe("第一章");
   });
 });

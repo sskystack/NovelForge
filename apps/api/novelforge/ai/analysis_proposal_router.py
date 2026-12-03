@@ -96,7 +96,7 @@ def approve_analysis_proposal(
                 StoryEvent.novel_id == novel_id, StoryEvent.id == accepted_canon.entity_id
             )
         )
-        settings = effective_settings(db, user.id, settings)
+        settings = effective_settings(db, user.id, settings, stage="review")
         provider = create_chat_provider(settings)
         if event is not None:
             try:

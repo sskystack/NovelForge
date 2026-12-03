@@ -217,6 +217,15 @@ for line in sys.stdin:
     finally:
         server.shutdown()
         server.server_close()
+    for _ in range(2):
+        with sidecar(binary, data_dir) as (call, headers, _origin):
+            _, session = call("POST", "/api/v1/auth/local")
+            headers["Authorization"] = "Bearer " + session["X-NovelForge-Session"]
+            projects, _ = call("GET", "/api/v1/novels")
+            assert {novel["id"], imported["id"]} <= {item["id"] for item in projects}
+            manuscript, _ = call("GET", f"/api/v1/novels/{novel['id']}/manuscript")
+            assert "Provider test" in {chapter["title"] for chapter in manuscript["chapters"]}
+    checks.append("desktop login removal preserves older projects across relaunch")
     return {"status": "passed", "checks": checks, "isolated_data": str(data_dir),
             "dynamic_ports": [first_origin, second_origin], "external_model_requests": 0}
 

@@ -92,6 +92,7 @@ export function ParagraphMemory({ path, cursor, version, dirty, savedLines }: { 
 export function MemoryFiles({ novelId }: { novelId: string }) {
   const [files, setFiles] = useState<Record<string,string>>({});
   const [open, setOpen] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [name, setName] = useState("全书状态.md");
   const [error, setError] = useState("");
   useEffect(() => {
@@ -101,9 +102,77 @@ export function MemoryFiles({ novelId }: { novelId: string }) {
     api<Record<string,string>>(`/novels/${novelId}/memory/files`).then(({data}) => {if (active) setFiles(data);})
       .catch(e => {if(active) setError(e.message);});
     return () => { active = false; };
-  }, [novelId, open]);
+  }, [novelId, open, refresh]);
   return <details className="guide-notes" onToggle={e=>setOpen(e.currentTarget.open)}><summary>这本书的记忆文件</summary>
     {open && <div className="settings-form"><label>文件<select value={name} onChange={e=>setName(e.target.value)}>{Object.keys(files).map(k=><option key={k}>{k}</option>)}</select></label>
+    <MemoryReview key={novelId} novelId={novelId} onResolved={() => setRefresh(value => value + 1)} />
     <pre>{files[name] || (name in files ? "尚无段落记录" : "读取中…")}</pre>{error && <p role="alert">{error}</p>}</div>}
+  </details>;
+}
+
+
+type ReviewEntry = {
+  key: string;
+  chapter_title: string;
+  chapter_id: string;
+  version: number;
+  paragraph: number;
+  original_paragraph: number;
+  source: string;
+  subject: string;
+  value: string;
+};
+
+function MemoryReview({ novelId, onResolved }: { novelId: string; onResolved: () => void }) {
+  const [entries, setEntries] = useState<ReviewEntry[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const path = `/novels/${novelId}/memory/review`;
+  useEffect(() => {
+    const controller = new AbortController();
+    api<ReviewEntry[]>(path, { signal: controller.signal })
+      .then(({ data }) => setEntries(data))
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [path]);
+
+  async function resolve(entry: ReviewEntry, action: "confirm" | "discard", fields: FormData) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`${path}/${entry.key}`, {
+        method: "PATCH",
+        headers: csrfHeaders(),
+        body: JSON.stringify({
+          action, version: entry.version, paragraph: entry.paragraph,
+          subject: fields.get("subject"), value: fields.get("value"),
+        }),
+      });
+      setEntries(items => items.filter(item => item.key !== entry.key));
+      onResolved();
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <details><summary>待核记忆（{entries.length}）</summary>
+    {error && <p role="alert">{error}</p>}
+    {entries.map(entry => <form className="settings-form" key={entry.key}
+      onSubmit={event => {
+        event.preventDefault();
+        const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
+        void resolve(entry, submitter?.value === "discard" ? "discard" : "confirm", new FormData(event.currentTarget));
+      }}>
+      <p>原出处：{entry.chapter_title} · 第 {entry.original_paragraph} 段</p>
+      {entry.paragraph > 0 && <blockquote>当前第 {entry.paragraph} 段：{entry.source}</blockquote>}
+      <label>对象<input name="subject" defaultValue={entry.subject} required maxLength={120} /></label>
+      <label>状态<textarea name="value" defaultValue={entry.value} required maxLength={5000} /></label>
+      <div className="guide-actions">
+        <button type="submit" className="primary" value="confirm" disabled={busy || !entry.paragraph}>按当前出处确认</button>
+        <button type="submit" className="secondary" value="discard" formNoValidate disabled={busy}>弃用</button>
+      </div>
+    </form>)}
   </details>;
 }

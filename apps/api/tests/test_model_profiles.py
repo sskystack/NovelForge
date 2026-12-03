@@ -97,3 +97,61 @@ def test_codex_uses_selected_model_and_returns_only_proposed_tool_calls(monkeypa
         tools=[{"function": {"name": "read_outline"}}],
     )
     assert response.tool_calls[0].name == "read_outline"
+
+
+def test_stage_models_are_scoped_to_provider_and_use_default_for_empty_fields(client, db_session):
+    from sqlalchemy import select
+
+    from novelforge.ai.local_config import effective_settings
+    from novelforge.identity.models import User
+
+    register_and_login(client)
+    h = headers(client)
+    path = "/api/v1/settings/ai"
+    configured = client.patch(
+        path,
+        headers=h,
+        json={
+            "provider": "deepseek",
+            "chat_model": "default-writer",
+            "stage_models": {
+                "planning": " reasoning-model ",
+                "writing": "fast-model",
+                "review": "",
+            },
+        },
+    )
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["stage_models"] == {
+        "planning": "reasoning-model",
+        "writing": "fast-model",
+    }
+    user = db_session.scalar(select(User))
+    defaults = client.app.state.settings
+    assert effective_settings(db_session, user.id, defaults).ai_chat_model == "default-writer"
+    assert (
+        effective_settings(db_session, user.id, defaults, stage="planning").ai_chat_model
+        == "reasoning-model"
+    )
+    assert (
+        effective_settings(db_session, user.id, defaults, stage="review").ai_chat_model
+        == "default-writer"
+    )
+    assert "stage_models" not in client.get(path, params={"provider": "ollama"}).json()
+    assert (
+        client.patch(
+            path,
+            headers=h,
+            json={"timeout_seconds": 40},
+        ).json()["stage_models"]["writing"]
+        == "fast-model"
+    )
+    assert "stage_models" not in client.patch(path, headers=h, json={"stage_models": {}}).json()
+    assert (
+        client.patch(
+            path,
+            headers=h,
+            json={"stage_models": {"unknown-purpose": "example"}},
+        ).status_code
+        == 422
+    )
