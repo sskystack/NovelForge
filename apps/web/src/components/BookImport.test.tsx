@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BookImport } from "./BookImport";
+import * as taskStorage from "./importTaskStore";
 
 const report = {
   plot: "找到第一封信。",
@@ -163,4 +164,34 @@ describe("Book import", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("设置与连接");
     expect(screen.getByLabelText<HTMLInputElement>("章名").value).toBe("第一章");
   });
+});
+
+
+it("continues while the dialog is closed and restores the exact manuscript after remount", async () => {
+  let saved: unknown;
+  vi.spyOn(taskStorage, "importTask").mockImplementation(async (_owner, update) => {
+    if (update) saved = update.value;
+    return saved as never;
+  });
+  let finish: (response: Response) => void = () => {};
+  const fetch = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(json(boundaries))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const props = { owner: "writer", onClose: vi.fn(), onCreated: vi.fn() };
+  const current = render(<BookImport {...props} />);
+  await screen.findByLabelText("书名");
+  enterManuscript();
+  await submitAnalysis();
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  current.rerender(<BookImport {...props} open={false} />);
+  expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(false);
+  finish(json(progress(report)));
+  await waitFor(() => expect(saved).toMatchObject({
+    source: { ...source, boundaries },
+    progress: { completed: 1, analysis: report },
+  }));
+  current.unmount();
+  render(<BookImport {...props} />);
+  expect(await screen.findByRole("heading", { name: "核对分析结果" })).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(2);
 });

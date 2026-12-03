@@ -494,3 +494,30 @@ def test_chapter_plan_is_linked_and_rejects_stale_revisions(client):
     assert save(2, {"status": "review"}).status_code == 200
     assert save(3, {"status": "completed"}).json()["status"] == "completed"
     assert client.get(outline_path).json()["synopsis"] == "场景 1：把信送到渡口。"
+
+
+def test_three_chapters_can_progress_from_plan_to_final_manuscript(client):
+    register_and_login(client)
+    novel_id = create_novel(client, "每到午夜就失忆的守灯人")
+    root = f"/api/v1/novels/{novel_id}"
+    scenes = ["找到记下姓名的纸条", "循纸条找到渡口", "辨认出给自己留信的人"]
+    for number, scene in enumerate(scenes, start=1):
+        chapter = create_chapter(client, novel_id, f"第{number}章", number)
+        path = f"{root}/chapters/{chapter['id']}"
+        version = chapter["current_version"]
+        for update in (
+            {"plan": scene, "status": "draft"},
+            {"content_format": "markdown", "markdown": f"{scene}。"},
+            {"status": "review"},
+            {"status": "completed"},
+        ):
+            response = client.patch(
+                path, headers={**headers(client), "If-Match": f'"{version}"'}, json=update
+            )
+            assert response.status_code == 200, response.text
+            version = response.json()["current_version"]
+        assert response.json()["status"] == "completed"
+        assert response.json()["outline_node_id"]
+    assert [row["markdown"] for row in client.get(root + "/manuscript").json()["chapters"]] == [
+        f"{scene}。" for scene in scenes
+    ]

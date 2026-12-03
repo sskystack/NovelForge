@@ -152,7 +152,7 @@ export function StoryGuidePanel({ guide, save, premise, chapter, novelId, chapte
   </section>;
 }
 
-export function BookStoryGuide({ novelId, premise, chapter, chapterId }: { novelId: string; premise: string; chapter?: string; chapterId?: string }) {
+export function BookStoryGuide({ novelId, premise, chapter, chapterId, onLocate }: { onLocate?: (chapterId: string, paragraph: number, source: string) => void; novelId: string; premise: string; chapter?: string; chapterId?: string }) {
   const path = `/novels/${novelId}/story-guide`;
   const [guide, setGuide] = useState<Guide | null>(null);
   const [error, setError] = useState("");
@@ -162,7 +162,7 @@ export function BookStoryGuide({ novelId, premise, chapter, chapterId }: { novel
     api<Guide>(path).then(({ data }) => { if (active) setGuide(data); }).catch(err => { if (active) setError(err.message); });
     return () => { active = false; };
   }, [path, attempt]);
-  return <div className="book-story-guide"><MemoryFiles novelId={novelId} />{guide ? <StoryGuidePanel guide={guide} premise={premise} chapter={chapter} novelId={novelId} chapterId={chapterId} save={async notes => {
+  return <div className="book-story-guide"><MemoryFiles novelId={novelId} onLocate={onLocate} />{guide ? <StoryGuidePanel guide={guide} premise={premise} chapter={chapter} novelId={novelId} chapterId={chapterId} save={async notes => {
     const { data } = await api<Guide>(path, { method: "PATCH", headers: csrfHeaders(), body: JSON.stringify({ revision: guide.revision, notes }) });
     setGuide(data); return data;
   }} /> : error ? <p role="alert">{error} <button className="secondary" onClick={() => {setError(""); setAttempt(attempt + 1);}}>重试</button></p> : <p role="status">正在读取思路笔记…</p>}</div>;

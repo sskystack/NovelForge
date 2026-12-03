@@ -285,6 +285,7 @@ function Workspace({
   );
   const [focusMode, setFocusMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [memoryTarget, setMemoryTarget] = useState<{ chapterId: string; paragraph: number; source: string; click: number }>();
   const [importOpen, setImportOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [activeModel, setActiveModel] = useState("");
@@ -1070,6 +1071,16 @@ function Workspace({
                 void loadProject(created);
               }
             }} />
+            <BookImport key={user.id} owner={user.id} open={importOpen}
+        onOpen={() => { if (canNavigate()) setImportOpen(true); }}
+        onAgentRuns={novel ? () => { if (canNavigate()) setView("agent"); } : undefined}
+        onClose={() => setImportOpen(false)} onCreated={(created) => {
+        setImportOpen(false);
+        setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+        setView("manuscript");
+        setFocusMode(false);
+        void loadProject(created, true);
+      }} />
             <div className="project-list">
               {novels.map((item) => (
                 <button
@@ -1300,6 +1311,7 @@ function Workspace({
                       <div className="manuscript-page">
                         <ManuscriptEditor
                           key={`${chapter.id}:${mode}`}
+                          memoryTarget={memoryTarget?.chapterId === chapter.id ? memoryTarget : undefined}
                           mode={mode}
                           richContent={richContent}
                           markdown={markdown}
@@ -1494,7 +1506,14 @@ function Workspace({
               )}
             </section>
           ) : view === "guide" ? (
-            <BookStoryGuide key={novel.id} novelId={novel.id} premise={novel.premise} chapterId={chapter?.id}
+            <BookStoryGuide key={novel.id} novelId={novel.id} onLocate={(chapterId, paragraph, source) => {
+              const selected = chapters.find(item => item.id === chapterId);
+              if (!selected || !canNavigate()) return;
+              setMemoryTarget(current => ({ chapterId, paragraph, source, click: (current?.click ?? 0) + 1 }));
+              setView("manuscript");
+              setFocusMode(false);
+              void loadChapterFor(novel, selected);
+            }} premise={novel.premise} chapterId={chapter?.id}
               chapter={chapter && !selecting ? [chapter.title, (mode === "rich" ? serializeMarkdown(richContent) : markdown).slice(-3100)].join("\n") : undefined} />
           ) : view === "knowledge" ? (
             <KnowledgeWorkspace key={novel.id} novelId={novel.id} />
@@ -1663,13 +1682,6 @@ function Workspace({
       {settingsOpen && (
         <SettingsDialog onClose={closeSettings} onSaved={refreshProvider} />
       )}
-      {importOpen && <BookImport onClose={() => setImportOpen(false)} onCreated={(created) => {
-        setImportOpen(false);
-        setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
-        setView("manuscript");
-        setFocusMode(false);
-        void loadProject(created, true);
-      }} />}
       <ProjectOnboarding
         open={onboardingOpen}
         startInGuide={startInGuide}

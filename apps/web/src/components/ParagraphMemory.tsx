@@ -89,7 +89,9 @@ export function ParagraphMemory({ path, cursor, version, dirty, savedLines }: { 
   </details>;
 }
 
-export function MemoryFiles({ novelId }: { novelId: string }) {
+type Locate = (chapterId: string, paragraph: number, source: string) => void;
+
+export function MemoryFiles({ novelId, onLocate }: { novelId: string; onLocate?: Locate }) {
   const [files, setFiles] = useState<Record<string,string>>({});
   const [open, setOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -105,7 +107,7 @@ export function MemoryFiles({ novelId }: { novelId: string }) {
   }, [novelId, open, refresh]);
   return <details className="guide-notes" onToggle={e=>setOpen(e.currentTarget.open)}><summary>这本书的记忆文件</summary>
     {open && <div className="settings-form"><label>文件<select value={name} onChange={e=>setName(e.target.value)}>{Object.keys(files).map(k=><option key={k}>{k}</option>)}</select></label>
-    <MemoryReview key={novelId} novelId={novelId} onResolved={() => setRefresh(value => value + 1)} />
+    <MemoryReview key={novelId} novelId={novelId} onLocate={onLocate} onResolved={() => setRefresh(value => value + 1)} />
     <pre>{files[name] || (name in files ? "尚无段落记录" : "读取中…")}</pre>{error && <p role="alert">{error}</p>}</div>}
   </details>;
 }
@@ -123,7 +125,7 @@ type ReviewEntry = {
   value: string;
 };
 
-function MemoryReview({ novelId, onResolved }: { novelId: string; onResolved: () => void }) {
+function MemoryReview({ novelId, onResolved, onLocate }: { onLocate?: Locate; novelId: string; onResolved: () => void }) {
   const [entries, setEntries] = useState<ReviewEntry[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,6 +168,9 @@ function MemoryReview({ novelId, onResolved }: { novelId: string; onResolved: ()
         void resolve(entry, submitter?.value === "discard" ? "discard" : "confirm", new FormData(event.currentTarget));
       }}>
       <p>原出处：{entry.chapter_title} · 第 {entry.original_paragraph} 段</p>
+      {onLocate && <button type="button" className="text-button" onClick={() => onLocate(
+        entry.chapter_id, entry.paragraph, entry.source,
+      )}>{entry.paragraph ? "定位到当前正文" : "打开来源章节"}</button>}
       {entry.paragraph > 0 && <blockquote>当前第 {entry.paragraph} 段：{entry.source}</blockquote>}
       <label>对象<input name="subject" defaultValue={entry.subject} required maxLength={120} /></label>
       <label>状态<textarea name="value" defaultValue={entry.value} required maxLength={5000} /></label>

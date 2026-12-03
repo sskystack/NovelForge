@@ -34,6 +34,7 @@ type Props = {
   savedLines: string[];
   dirty: boolean;
   readOnly?: boolean;
+  memoryTarget?: { paragraph: number; source: string; click: number };
 };
 
 function richSelection(editor: Editor, container: HTMLDivElement | null): Selection | null {
@@ -105,6 +106,47 @@ export function ManuscriptEditor(props: Props) {
   }, [editor, richContent]);
 
   useEffect(() => { editor?.setEditable(!props.readOnly, false); }, [editor, props.readOnly]);
+
+  const target = props.memoryTarget;
+  useEffect(() => {
+    if (!target || !target.paragraph) return;
+    if (mode === "markdown" && textarea.current) {
+      const input = textarea.current;
+      let paragraph = 0;
+      let offset = 0;
+      for (const line of input.value.split("\n")) {
+        if (line.trim() && ++paragraph === target.paragraph) {
+          if (line.trim() !== target.source.trim()) return;
+          input.focus();
+          input.setSelectionRange(offset, offset + line.length);
+          const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 24;
+          input.scrollTop = Math.max(0, input.value.slice(0, offset).split("\n").length * lineHeight - input.clientHeight / 3);
+          return;
+        }
+        offset += line.length + 1;
+      }
+    }
+    if (mode === "rich" && editor) {
+      let paragraph = 0;
+      let range: { from: number; to: number } | undefined;
+      editor.state.doc.descendants((node, pos) => {
+        if (!node.isTextblock) return true;
+        if (range) return false;
+        const text = node.textBetween(0, node.content.size, "", "\n");
+        let start = pos + 1;
+        for (const line of text.split("\n")) {
+          if (line.trim() && ++paragraph === target.paragraph && line.trim() === target.source.trim()) {
+            range = { from: start, to: start + line.length };
+            break;
+          }
+          start += line.length + 1;
+        }
+        return false;
+      });
+      if (range) editor.chain().focus().setTextSelection(range).scrollIntoView().run();
+    }
+  }, [editor, mode, target]);
+
 
   function addAnnotation(target: Selection) {
     const existing = annotations.filter((item) => item.valid());

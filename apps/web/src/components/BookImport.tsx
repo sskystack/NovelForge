@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from "react";
 import { BookOpen, FileText, LoaderCircle, X } from "lucide-react";
 
 import { api, ApiError, csrfHeaders } from "../api";
+import { importTask } from "./importTaskStore";
 
 type Novel = { id: string; title: string; premise: string; status: string };
 type Mode = "reference" | "continue";
@@ -14,10 +15,17 @@ type Analysis = {
   characters: { name: string; state: string }[];
   threads: string[];
 };
-type Props = { onClose: () => void; onCreated: (novel: Novel) => void };
+type Props = { open?: boolean; owner?: string; onOpen?: () => void; onAgentRuns?: () => void; onClose: () => void; onCreated: (novel: Novel) => void };
 type Boundary = { offset: number; title: string };
 type AnalysisProgress = { completed: number; total: number; analysis: Analysis | null };
 type Manuscript = { title: string; text: string; mode: Mode; boundaries?: Boundary[] };
+
+type SavedImport = {
+  source: Manuscript;
+  progress?: AnalysisProgress | null;
+  variantIndex?: number | null;
+  requests?: [number, string][];
+};
 
 const characterLimit = 2_000_000;
 const batchTimeout = 10 * 60 * 1000;
@@ -34,7 +42,7 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : "请重试。";
 }
 
-export function BookImport({ onClose, onCreated }: Props) {
+export function BookImport({ open = true, owner, onOpen, onAgentRuns, onClose, onCreated }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleField = useRef<HTMLInputElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -43,6 +51,9 @@ export function BookImport({ onClose, onCreated }: Props) {
   const mounted = useRef(false);
   const epubBoundaries = useRef<Boundary[] | null>(null);
   const requestIds = useRef(new Map<number, string>());
+  const [saved, setSaved] = useState<SavedImport>();
+  const [loaded, setLoaded] = useState(!owner);
+  const [storageError, setStorageError] = useState(false);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("continue");
@@ -60,22 +71,59 @@ export function BookImport({ onClose, onCreated }: Props) {
 
   useEffect(() => {
     mounted.current = true;
-    const panel = dialog.current;
-    const priorFocus = document.activeElement;
-    panel?.showModal();
     return () => {
       mounted.current = false;
       activeAnalysis.current?.abort();
       activeAnalysis.current = null;
-      panel?.close();
-      if (priorFocus instanceof HTMLElement) priorFocus.focus();
     };
   }, []);
 
   useEffect(() => {
+    if (!open || !loaded) return;
+    const panel = dialog.current;
+    const priorFocus = document.activeElement;
+    panel?.showModal();
+    return () => {
+      panel?.close();
+      if (priorFocus instanceof HTMLElement) priorFocus.focus();
+    };
+  }, [open, loaded]);
+
+  useEffect(() => {
+    if (!open || !loaded) return;
     if (analysis) reviewHeading.current?.focus();
     else titleField.current?.focus();
-  }, [analysis]);
+  }, [analysis, open, loaded]);
+
+  useEffect(() => {
+    if (!owner) return;
+    let active = true;
+    importTask<SavedImport>(owner).then(task => {
+      if (!active || !task) return;
+      setSaved(task);
+      setTitle(task.source.title);
+      setText(task.source.text);
+      setMode(task.source.mode);
+      setBoundaries(task.source.boundaries ?? null);
+      setProgress(task.progress ?? null);
+      setAnalysis(task.progress?.analysis ?? null);
+      setVariantIndex(task.variantIndex ?? null);
+      requestIds.current = new Map(task.requests);
+    }).catch(() => { if (active) setStorageError(true); })
+      .finally(() => { if (active) setLoaded(true); });
+    return () => { active = false; };
+  }, [owner]);
+
+  async function saveTask(task: SavedImport | null) {
+    if (!owner) return;
+    setSaved(task ?? undefined);
+    try {
+      await importTask(owner, { value: task });
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
 
   const draft = (): Manuscript => ({ title: title.trim(), text, mode, ...(boundaries ? { boundaries } : {}) });
   const canAnalyze = title.trim() && text.trim() && count <= characterLimit;
@@ -169,6 +217,7 @@ export function BookImport({ onClose, onCreated }: Props) {
     try {
       let completed: number | undefined;
       const source = draft();
+      await saveTask({ source, progress });
       while (!controller.signal.aborted) {
         const timer = window.setTimeout(() => controller.abort("timeout"), batchTimeout);
         try {
@@ -178,6 +227,7 @@ export function BookImport({ onClose, onCreated }: Props) {
           });
           if (controller.signal.aborted) break;
           setProgress(data);
+          void saveTask({ source, progress: data });
           if (data.analysis) {
             requestIds.current.clear();
             setVariantIndex(null);
@@ -224,6 +274,12 @@ export function BookImport({ onClose, onCreated }: Props) {
         requestId = crypto.randomUUID();
         requestIds.current.set(key, requestId);
       }
+      await saveTask({
+        source: draft(),
+        progress: progress ? { ...progress, analysis } : null,
+        variantIndex,
+        requests: [...requestIds.current],
+      });
       const { data } = await api<Novel>("/book-import/create", {
         method: "POST",
         headers: csrfHeaders(),
@@ -235,6 +291,8 @@ export function BookImport({ onClose, onCreated }: Props) {
         }),
       });
       if (mounted.current) {
+        await saveTask(null);
+        reset();
         onCreated(data);
         onClose();
       }
@@ -257,13 +315,49 @@ export function BookImport({ onClose, onCreated }: Props) {
     requestIds.current.clear();
   }
 
-  function dismiss() {
-    if (creating.current) return;
-    if (activeAnalysis.current) stopAnalysis();
-    else onClose();
+  function reset() {
+    requestIds.current.clear();
+    epubBoundaries.current = null;
+    setTitle("");
+    setText("");
+    setBoundaries(null);
+    setMode("continue");
+    setAnalysis(null);
+    setProgress(null);
+    setVariantIndex(null);
+    setFileName("");
+    setError("");
+    setNotice("");
   }
 
-  return (
+  function dismiss() {
+    if (creating.current) return;
+    if (!busy && boundaries) void saveTask({
+      source: draft(), progress: progress ? { ...progress, analysis } : null,
+      variantIndex, requests: [...requestIds.current],
+    });
+    onClose();
+  }
+
+  return (<>
+    {owner && <details className="writing-task-center">
+      <summary>任务中心{busy === "analyze" ? " · 分析中" : ""}</summary>
+      {!loaded && <p>正在读取本机任务…</p>}
+      {storageError && <p role="status">本机任务存储不可用。当前任务仅在本次运行中保留。</p>}
+      {saved && <p role="status">{saved.source.title} · {busy === "analyze" ? "分析中" :
+        saved.progress?.analysis ? "等待核对" : "可继续"}
+        {saved.progress && `（${saved.progress.completed}/${saved.progress.total} 批）`}</p>}
+      {error && !open && <p role="alert">{error}</p>}
+      {saved && <button type="button" className="text-button" onClick={onOpen}>打开导入任务</button>}
+      {busy === "analyze" && <button type="button" className="text-button" onClick={stopAnalysis}>暂停分析</button>}
+      {saved && !busy && <button type="button" className="text-button" onClick={() => {
+        if (window.confirm("从本机任务中心移除这份书稿和分析预览？")) {
+          void saveTask(null);
+          reset();
+        }
+      }}>移除导入任务</button>}
+      {onAgentRuns && <button type="button" className="text-button" onClick={onAgentRuns}>打开当前作品的 Agent 任务</button>}
+    </details>}
     <dialog
       ref={dialog}
       className="book-import-dialog"
@@ -278,7 +372,7 @@ export function BookImport({ onClose, onCreated }: Props) {
           <h1 id="book-import-title"><BookOpen size={19} aria-hidden="true" /> 导入书稿</h1>
           <p className="field-hint">选择导入方式，先核对分章。可直接导入旧稿，也可使用模型分析。</p>
         </div>
-        <button className="icon-button" type="button" aria-label="关闭导入书稿" onClick={dismiss} disabled={Boolean(busy)}>
+        <button className="icon-button" type="button" aria-label="关闭导入书稿" onClick={dismiss} disabled={Boolean(busy && busy !== "analyze")}>
           <X size={18} />
         </button>
       </header>
@@ -426,5 +520,5 @@ export function BookImport({ onClose, onCreated }: Props) {
         </footer>
       </form>
     </dialog>
-  );
+  </>);
 }

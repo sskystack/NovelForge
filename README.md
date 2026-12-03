@@ -202,15 +202,19 @@ Choose **读取模型列表** to fetch the available IDs, or type one directly i
 - Reopen the workspace to return to the last available book and chapter. If a local draft conflicts with a saved version, compare the two, continue in the draft’s original format or merge them in Markdown. Choose **保存** to create a version.
 - In **本章计划**, compare or combine directions and confirm your scene plan. Save the chapter, choose **开始审稿与定稿**, and resolve any pending analysis proposals. In **定稿前核对**, load the confirmed end-of-chapter memory, optionally record a change against its source paragraph, tick the review checkbox and choose **确认定稿**. Use **重开修改** to return it to draft status. For batch edits, add non-overlapping selections to **统一审阅批注**, enter an instruction for each, and apply the suggestions you accept.
 - Use **作品导出与恢复** in the sidebar to export saved chapters as TXT or Markdown, or download a project ZIP. Restore a NovelForge ZIP (up to 25 MiB) as a separate project using **从工程 ZIP 恢复副本**.
-- Open **陪我理故事 → 这本书的记忆文件 → 待核记忆** to compare an entry with its current source, confirm it again or discard it.
+- Open **陪我理故事 → 这本书的记忆文件 → 待核记忆** and choose **定位到当前正文**. The editor opens the source chapter and selects the paragraph when its text matches the displayed excerpt. If the entry has no current paragraph, **打开来源章节** opens the chapter for inspection. Return to the entry to confirm it against a current source or discard it.
 
 Under **设置与连接 → 模型服务 → 按写作阶段选择模型**, assign separate model IDs from the same provider for planning, drafting, reviewing, editing, and manuscript analysis. Test each assignment individually. Empty fields use the provider’s default chat model.
 
 ### Start from an existing manuscript
 
-1. Open **导入书稿 / 参考书构思** in the sidebar. Enter the title and paste text or select a UTF-8 TXT, MD, MARKDOWN, or EPUB file (up to 2,000,000 characters of text). EPUB text is extracted locally in reading order, with images and scripts omitted.
+1. Open **导入书稿 / 参考书构思** in the sidebar. Enter the title, then paste text, select a UTF-8 TXT or Markdown file, or open an EPUB (up to 32 MiB). The manuscript text limit is 2,000,000 characters. EPUB text is extracted locally in reading order, with images and scripts omitted.
 2. Preview the chapter split and adjust titles or boundaries. You can import the original text without configuring a model.
-3. Optional AI analysis sends manuscript batches to your selected model in reading order. Completed batches are saved locally. After closing the dialog, re-enter the same title, text, import mode and chapter boundaries to resume. Stopping the wait can leave the current request running. Edit or remove proposed states and threads before creating the project. Reference-book ideation requires a model.
+3. Choose **分析书稿** for optional AI analysis. The selected model receives the text in batches, in reading order. Before creating the project, you can edit or remove proposed character states and unresolved threads. Reference-book ideation requires a model.
+
+**Continue an import later.** While the app stays open, close the import dialog to keep the analysis running. The sidebar’s **任务中心** shows the book title and batch progress. **暂停分析** stops further batches, though an in-flight request may still finish. Once you quit and reopen the app, choose **任务中心 → 打开导入任务** and resume analysis or review the saved result.
+
+Each local author can keep one import task on this device. Starting analysis saves the manuscript and chapter boundaries in IndexedDB. Closing the dialog from the chapter preview or review also saves that stage. Creating the book clears the task, and **移除导入任务** removes its local manuscript and preview from the task center. If local task storage is unavailable, the app can keep the task only for the current session.
 
 | What you want to do | What the new book contains |
 | --- | --- |
