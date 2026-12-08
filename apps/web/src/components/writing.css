@@ -1,0 +1,264 @@
+.chapter-tools {
+  max-width: 860px;
+  margin: 18px auto;
+  border-block: 1px solid var(--nf-border);
+}
+
+.writing-disclosure {
+  min-width: 0;
+}
+
+.writing-disclosure + .writing-disclosure {
+  border-top: 1px solid var(--nf-border);
+}
+
+.writing-disclosure > summary,
+.selection-editor .paragraph-memory > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.writing-disclosure > summary::-webkit-details-marker,
+.selection-editor .paragraph-memory > summary::-webkit-details-marker {
+  display: none;
+}
+
+.writing-disclosure > summary {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--nf-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.writing-disclosure > summary:hover,
+.selection-editor .paragraph-memory > summary:hover {
+  background: var(--nf-accentSoft);
+}
+
+.writing-chevron {
+  flex: none;
+  margin-left: auto;
+}
+
+.writing-disclosure[open] > summary .writing-chevron,
+.paragraph-memory[open] > summary .writing-chevron {
+  transform: rotate(90deg);
+}
+
+.writing-disclosure-content {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+}
+
+.writing-field {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  color: var(--nf-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.writing-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--nf-border);
+  border-radius: 8px;
+  background: var(--nf-surface);
+  color: var(--nf-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.writing-field textarea {
+  resize: vertical;
+}
+
+.chapter-detail-fields,
+.finalize-source-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px;
+  gap: 12px;
+  width: 100%;
+}
+
+.chapter-review-actions {
+  padding: 10px 0;
+  border-top: 1px solid var(--nf-border);
+}
+
+.writing-idea {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--nf-border);
+  border-radius: 10px;
+  background: var(--nf-surface);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.writing-idea h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.writing-idea dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 8px;
+}
+
+.writing-idea dt {
+  color: var(--nf-muted);
+}
+
+.writing-subsection {
+  width: 100%;
+}
+
+.writing-subsection summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--nf-accent);
+  font-size: 13px;
+}
+
+.writing-subsection > .writing-field {
+  margin-bottom: 8px;
+}
+
+.selection-editor .paragraph-memory {
+  position: static;
+  max-height: none;
+  margin: 0 0 15px;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+
+.selection-editor .paragraph-memory > summary {
+  width: fit-content;
+  min-height: 34px;
+  margin: 0 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid var(--nf-border);
+  border-radius: 8px;
+  color: var(--nf-text);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.memory-location {
+  padding-left: 8px;
+  border-left: 1px solid var(--nf-border);
+  color: var(--nf-muted);
+  white-space: nowrap;
+}
+
+.memory-panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--nf-border);
+  border-radius: 10px;
+  background: var(--nf-canvas);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.memory-panel-heading,
+.memory-error {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.memory-panel-heading h3,
+.memory-facts :is(h3, h4) {
+  color: var(--nf-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.memory-panel blockquote,
+.chapter-finalize blockquote {
+  max-height: 9em;
+  padding: 4px 10px;
+  overflow: auto;
+  border-left: 2px solid var(--nf-border);
+  color: var(--nf-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.memory-notice {
+  color: var(--nf-warning);
+}
+
+.memory-facts {
+  display: grid;
+  gap: 8px;
+}
+
+.memory-facts article {
+  padding: 9px 12px;
+  border-left: 2px solid var(--nf-accent);
+  border-radius: 0 7px 7px 0;
+  background: var(--nf-surface);
+}
+
+.memory-source-link,
+.memory-source-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.memory-source-label {
+  color: var(--nf-muted);
+}
+
+.rich-editor .ProseMirror[contenteditable="true"] > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: "从第一句话开始……";
+  float: left;
+  height: 0;
+  color: var(--nf-muted);
+  pointer-events: none;
+}
+
+.chapter-finalize.review-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.chapter-finalize h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.chapter-finalize .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

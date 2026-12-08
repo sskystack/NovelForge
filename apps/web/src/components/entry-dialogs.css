@@ -1,0 +1,230 @@
+.settings-dialog.entry-dialog.onboarding-dialog,
+.book-import-dialog.entry-dialog {
+  width: min(580px, calc(100vw - 40px));
+  height: auto;
+  max-height: min(720px, calc(100dvh - 40px));
+  margin: auto;
+  border: 1px solid var(--nf-border, #d6dbd3);
+  border-radius: 18px;
+  background: var(--nf-surface, #fffefa);
+  box-shadow: 0 26px 85px #242c2529;
+}
+
+.settings-dialog.entry-dialog.onboarding-guide {
+  width: min(650px, calc(100vw - 40px));
+}
+
+.book-import-dialog.entry-dialog {
+  width: min(660px, calc(100vw - 40px));
+  height: max-content;
+}
+
+.book-import-dialog.entry-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.book-import-dialog.entry-dialog::backdrop {
+  background: #252d2790;
+}
+
+.entry-dialog .dialog-header {
+  flex: none;
+  align-items: center;
+  padding: 19px 25px;
+}
+
+.entry-dialog .dialog-header h1 {
+  color: var(--nf-text, #252b27);
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.entry-dialog .dialog-content {
+  padding: 22px 25px;
+}
+
+.entry-dialog .dialog-content h2 {
+  color: var(--nf-text, #252b27);
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.onboarding-form,
+.entry-dialog .book-import-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.entry-dialog .book-import-form {
+  max-height: none;
+}
+
+.entry-dialog .entry-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 25px;
+  border-top: 1px solid var(--nf-border, #d6dbd3);
+}
+
+.entry-action-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.entry-dialog .field-hint {
+  color: var(--nf-muted, #59665f);
+  font-size: 13px;
+}
+
+.entry-options,
+.entry-dialog .entry-details {
+  min-width: 0;
+  border-top: 1px solid var(--nf-border, #d6dbd3);
+}
+
+.entry-dialog .entry-options-toggle,
+.entry-dialog .entry-details > summary,
+.entry-dialog .entry-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 0;
+  color: var(--nf-text, #252b27);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.entry-dialog .entry-options-toggle,
+.entry-dialog .entry-back {
+  border: 0;
+  background: transparent;
+}
+
+.entry-options-toggle svg,
+.entry-details > summary svg {
+  color: var(--nf-muted, #59665f);
+}
+
+.entry-options-toggle[aria-expanded="true"] svg,
+.entry-details[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.entry-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.entry-details > summary span {
+  margin-inline-start: auto;
+  color: var(--nf-muted, #59665f);
+  font-weight: 400;
+}
+
+.entry-dialog .entry-options-fields,
+.entry-dialog .entry-details > fieldset {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.entry-dialog .entry-back {
+  margin-bottom: 14px;
+}
+
+.entry-dialog input.entry-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+.import-file-panel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--nf-border, #d6dbd3);
+  border-radius: 12px;
+  background: var(--nf-canvas, #eeeee8);
+}
+
+.import-file-panel strong,
+.import-file-panel .field-hint {
+  overflow-wrap: anywhere;
+}
+
+.import-file-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--nf-accentSoft, #e2ece6);
+  color: var(--nf-accent, #33634f);
+}
+
+.entry-dialog .book-import-option small {
+  font-weight: 400;
+  color: var(--nf-muted, #59665f);
+}
+
+.import-model-note {
+  flex: none;
+  padding: 11px 25px;
+  border-top: 1px solid var(--nf-border, #d6dbd3);
+  background: var(--nf-canvas, #eeeee8);
+}
+
+.import-model-note p {
+  overflow-wrap: anywhere;
+}
+
+.import-boundary {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid var(--nf-border, #d6dbd3);
+  border-radius: 10px;
+  padding: 11px 13px;
+}
+
+.import-boundary legend {
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.import-boundary blockquote {
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--nf-border, #d6dbd3);
+  color: var(--nf-muted, #59665f);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.import-boundary-controls > summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.import-boundary-controls > :is(label, button) {
+  margin-top: 8px;
+}

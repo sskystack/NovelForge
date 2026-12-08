@@ -9,6 +9,7 @@ import { api, csrfHeaders } from "../api";
 
 import { ParagraphMemory } from "./ParagraphMemory";
 import { richCursor, textCursor, position, type Cursor } from "./memoryPosition";
+import "./writing.css";
 
 type Selection = {
   cursor: Cursor;
@@ -34,8 +35,21 @@ type Props = {
   savedLines: string[];
   dirty: boolean;
   readOnly?: boolean;
-  memoryTarget?: { paragraph: number; source: string; click: number };
+  autoFocus?: boolean;
+  onLocate?: (chapterId: string, paragraph: number, source: string, origin: {
+    paragraph: number;
+    source: string;
+    selectionStart: number;
+    mode: Props["mode"];
+  }) => void;
+  memoryTarget?: { paragraph: number; source: string; click: number; excerpt?: boolean; selectionStart?: number; mode?: Props["mode"] };
 };
+
+function matchesSource(text: string, target: NonNullable<Props["memoryTarget"]>) {
+  return target.excerpt
+    ? text.trim().startsWith(target.source.trim())
+    : text.trim() === target.source.trim();
+}
 
 function richSelection(editor: Editor, container: HTMLDivElement | null): Selection | null {
   const { doc, selection } = editor.state;
@@ -72,6 +86,8 @@ export function ManuscriptEditor(props: Props) {
   const { mode, richContent, markdown, onRichChange, onMarkdownChange } = props;
   const container = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const focused = useRef(false);
+  const navigationSelection = useRef<{ from: number; to: number } | null>(null);
   const [cursor, setCursor] = useState(() => textCursor("", markdown));
   const [selected, setSelected] = useState<Selection | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
@@ -90,10 +106,20 @@ export function ManuscriptEditor(props: Props) {
         "aria-label": "章节正文",
         role: "textbox",
         "aria-multiline": "true",
-        "data-placeholder": "从第一句话开始……",
+        "aria-placeholder": "从第一句话开始……",
       },
     },
-    onSelectionUpdate: ({ editor }) => { setCursor(richCursor(editor)); setSelected(richSelection(editor, container.current)); },
+    onCreate: ({ editor }) => {
+      if (mode === "rich") setCursor(richCursor(editor));
+    },
+    onFocus: ({ editor }) => setCursor(richCursor(editor)),
+    onSelectionUpdate: ({ editor }) => {
+      setCursor(richCursor(editor));
+      const { from, to } = editor.state.selection;
+      const located = navigationSelection.current;
+      navigationSelection.current = null;
+      setSelected(located?.from === from && located.to === to ? null : richSelection(editor, container.current));
+    },
     onUpdate: ({ editor }) => {
       setSelected(null);
       setCursor(richCursor(editor));
@@ -101,30 +127,55 @@ export function ManuscriptEditor(props: Props) {
     },
   });
   useEffect(() => {
-    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(richContent))
+    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(richContent)) {
       editor.commands.setContent(richContent, { emitUpdate: false });
-  }, [editor, richContent]);
+      if (mode === "rich") setCursor(richCursor(editor));
+    }
+  }, [editor, mode, richContent]);
 
   useEffect(() => { editor?.setEditable(!props.readOnly, false); }, [editor, props.readOnly]);
 
   const target = props.memoryTarget;
   useEffect(() => {
+    if (!props.autoFocus || focused.current || props.readOnly || target) return;
+    if (mode === "rich" && !editor) return;
+    // Wait until EditorContent has moved the Tiptap view into the document.
+    const frame = requestAnimationFrame(() => {
+      const field = mode === "rich" ? editor?.view.dom : textarea.current;
+      if (!field?.isConnected) return;
+      field.focus({ preventScroll: true });
+      focused.current = document.activeElement === field;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, mode, props.autoFocus, props.readOnly, target]);
+
+  useEffect(() => {
     if (!target || !target.paragraph) return;
+    const caret = target.mode === mode ? target.selectionStart : undefined;
     if (mode === "markdown" && textarea.current) {
       const input = textarea.current;
+      const locate = (from: number, to: number) => {
+        navigationSelection.current = { from, to };
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(from, to);
+        const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 24;
+        input.scrollTop = Math.max(0, input.value.slice(0, from).split("\n").length * lineHeight - input.clientHeight / 3);
+        input.scrollIntoView?.({ block: "nearest" });
+        setCursor(textCursor(input.value.slice(0, from), input.value.slice(from)));
+        setSelected(null);
+      };
       let paragraph = 0;
       let offset = 0;
       for (const line of input.value.split("\n")) {
         if (line.trim() && ++paragraph === target.paragraph) {
-          if (line.trim() !== target.source.trim()) return;
-          input.focus();
-          input.setSelectionRange(offset, offset + line.length);
-          const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 24;
-          input.scrollTop = Math.max(0, input.value.slice(0, offset).split("\n").length * lineHeight - input.clientHeight / 3);
+          if (!matchesSource(line, target)) break;
+          if (caret !== undefined && caret >= offset && caret <= offset + line.length) locate(caret, caret);
+          else locate(offset, offset + line.length);
           return;
         }
         offset += line.length + 1;
       }
+      if (!target.source && caret !== undefined && caret >= 0 && caret <= input.value.length) locate(caret, caret);
     }
     if (mode === "rich" && editor) {
       let paragraph = 0;
@@ -135,7 +186,7 @@ export function ManuscriptEditor(props: Props) {
         const text = node.textBetween(0, node.content.size, "", "\n");
         let start = pos + 1;
         for (const line of text.split("\n")) {
-          if (line.trim() && ++paragraph === target.paragraph && line.trim() === target.source.trim()) {
+          if (line.trim() && ++paragraph === target.paragraph && matchesSource(line, target)) {
             range = { from: start, to: start + line.length };
             break;
           }
@@ -143,7 +194,15 @@ export function ManuscriptEditor(props: Props) {
         }
         return false;
       });
-      if (range) editor.chain().focus().setTextSelection(range).scrollIntoView().run();
+      if (caret !== undefined &&
+        (range ? caret >= range.from && caret <= range.to : !target.source && caret > 0 && caret < editor.state.doc.content.size)) {
+        range = { from: caret, to: caret };
+      }
+      if (range) {
+        navigationSelection.current = range;
+        editor.chain().focus().setTextSelection(range).scrollIntoView().run();
+        setSelected(null);
+      }
     }
   }, [editor, mode, target]);
 
@@ -183,6 +242,23 @@ export function ManuscriptEditor(props: Props) {
 
   return (
     <div ref={container} className="selection-editor">
+      <ParagraphMemory
+        path={`/novels/${props.novelId}/chapters/${props.chapterId}/memory`}
+        cursor={cursor}
+        savedLines={props.savedLines}
+        version={props.version}
+        dirty={props.dirty}
+        onLocate={props.onLocate && ((chapterId, paragraph, source) => props.onLocate?.(chapterId, paragraph, source, {
+          paragraph: cursor.before + 1,
+          source: cursor.line,
+          selectionStart: mode === "rich" ? editor?.state.selection.from ?? 1 : textarea.current?.selectionStart ?? 0,
+          mode,
+        }))}
+        onResume={() => {
+          if (mode === "rich") editor?.view.dom.focus({ preventScroll: true });
+          else textarea.current?.focus({ preventScroll: true });
+        }}
+      />
       {mode === "rich" ? (
         <EditorContent editor={editor} className="rich-editor" />
       ) : (
@@ -202,8 +278,10 @@ export function ManuscriptEditor(props: Props) {
             const { selectionStart: from, selectionEnd: to, value } = field;
             const text = value.slice(from, to);
             const current = textCursor(value.slice(0, from), value.slice(from));
+            const located = navigationSelection.current;
+            navigationSelection.current = null;
             setCursor(current);
-            setSelected(text.trim() ? {
+            setSelected(text.trim() && !(located?.from === from && located.to === to) ? {
               text, from, to, cursor: current,
               valid: () => textarea.current?.value === value,
               replace: (replacement) => {
@@ -234,7 +312,6 @@ export function ManuscriptEditor(props: Props) {
       </div>}
       {batchOpen && <BatchEditDialog novelId={props.novelId} chapterId={props.chapterId} savedLines={props.savedLines}
         annotations={annotations} onClose={() => setBatchOpen(false)} onApply={applyAnnotations} />}
-      <ParagraphMemory path={`/novels/${props.novelId}/chapters/${props.chapterId}/memory`} cursor={cursor} savedLines={props.savedLines} version={props.version} dirty={props.dirty} />
       {editing && (
         <SelectionEditDialog
           novelId={props.novelId}

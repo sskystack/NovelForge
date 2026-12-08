@@ -13,56 +13,44 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sskystack/NovelForge/actions/workflows/ci.yml"><img alt="CI 状态" src="https://img.shields.io/github/actions/workflow/status/sskystack/NovelForge/ci.yml?branch=main&amp;style=for-the-badge&amp;labelColor=171A21&amp;color=5368F4"></a>
-  <a href="docs/RELEASE_0.2.1.md"><img alt="源码版本 0.2.1" src="https://img.shields.io/badge/version-0.2.1-5368F4?style=for-the-badge&amp;labelColor=171A21"></a>
-  <a href="apps/desktop/README.md"><img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-5368F4?style=for-the-badge&amp;logo=apple&amp;labelColor=171A21"></a>
-  <a href="https://github.com/sskystack/NovelForge/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/sskystack/NovelForge?style=for-the-badge&amp;logo=github&amp;color=E3B341&amp;labelColor=171A21"></a>
+  <a href="https://github.com/sskystack/NovelForge/actions/workflows/ci.yml"><img alt="CI 状态" src="https://img.shields.io/github/actions/workflow/status/sskystack/NovelForge/ci.yml?branch=main&amp;style=for-the-badge&amp;labelColor=252B27&amp;color=33634F"></a>
+  <a href="docs/RELEASE_0.2.1.md"><img alt="源码版本 0.2.1" src="https://img.shields.io/badge/version-0.2.1-33634F?style=for-the-badge&amp;labelColor=252B27"></a>
+  <a href="apps/desktop/README.md"><img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-33634F?style=for-the-badge&amp;logo=apple&amp;labelColor=252B27"></a>
+  <a href="https://github.com/sskystack/NovelForge/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/sskystack/NovelForge?style=for-the-badge&amp;logo=github&amp;color=E3B341&amp;labelColor=252B27"></a>
 </p>
 
 <p align="center">
-  <a href="#核心功能">核心功能</a> · <a href="#界面预览">界面预览</a> · <a href="#快速开始">快速开始</a> · <a href="#项目文档">项目文档</a> · <a href="https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS">Figma 设计稿</a>
+  <a href="#核心功能">核心功能</a> · <a href="#界面预览">界面预览</a> · <a href="#快速开始">快速开始</a> · <a href="#项目文档">项目文档</a> · <a href="https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS">早期 Figma 设计稿</a>
 </p>
 
 ---
 
 ## 界面预览
 
-### 从一个问题开始构思新书
+### 从作品库直接开写
 
-点「开新书，先聊灵感」进入「陪我理故事」。可以选一个想继续聊的方向，也可以用自己的话写下脑海里的画面。
+在「作品库」点「开始写新书」，输入书名，再点「开始写作」。第一章会打开，光标直接落在正文里。已有稿件可以选「导入书稿」，想先理一下故事可以点「先聊聊灵感」。
 
 <p align="center">
-  <img src="docs/assets/onboarding.webp" alt="新书的「陪我理故事」界面，显示一个问题、备选回答和自由输入框" width="100%" />
+  <img src="docs/assets/workspace-library.webp" alt="作品库提供新建、导入和构思入口" width="100%" />
 </p>
 
-### 在第三段回看第二段发生的变化
+### 写正文、查出处、对比版本
 
-第二段里，小满拿走了铜钥匙。光标移到第三段时，正文下方的「写到这里的记忆」会显示钥匙在小满手里，并标出这条状态来自第二段。
-
-<p align="center">
-  <img src="docs/assets/paragraph-memory.webp" alt="书稿第三段及其下方的记忆面板，一条已确认状态标明来自第二段" width="100%" />
-</p>
-
-### 选择本机 Gemma 模型
-
-打开「设置与连接 → 模型服务」，选用本地 Ollama 服务，从列表选择 Gemma 对话模型，再保存设置。截图使用模拟的模型列表，选中的是 `gemma3:4b`。
+从侧栏搜索章节。在正文页，用「查这里的设定」查看已发生的变化并打开出处，点「返回写作位置」回到原光标。打开「版本历史」可以并排对比旧稿和当前保存版本。
 
 <p align="center">
-  <img src="docs/assets/settings.webp" alt="模型设置中的本地 Ollama 服务与选中的 Gemma 对话模型" width="100%" />
+  <img src="docs/assets/workspace-writing.webp" alt="新版写作台，包含章节搜索、正文和按需查看的段落设定" width="100%" />
 </p>
 
 <details>
-<summary><b>查看较窄 Mac 窗口中的工作台</b></summary>
-
-已检查 1440、1100 和 900 像素宽度。较窄窗口中可按需打开检查器，正文区域独立滚动。
-
+<summary>查看版本对比</summary>
 <p align="center">
-  <img src="docs/assets/compact.webp" alt="900 像素 Mac 窗口中的故事检查器" width="85%" />
+  <img src="docs/assets/workspace-history.webp" alt="历史版本与当前保存版本并排显示" width="100%" />
 </p>
-
 </details>
 
-应用界面目前以简体中文为主。小窗口示例及下方的版本历史、知识检索和创作助手截图保留了早期侧栏布局。[Figma 设计稿](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) · [UI 设计说明](docs/UI_DESIGN.md)
+应用目前以简体中文为主。早期设计方案与截图见 [UI 设计说明](docs/UI_DESIGN.md)。
 
 ---
 
@@ -83,50 +71,32 @@
 
 ### 1. 带版本历史的写作工作台
 
-- **富文本与 Markdown 写作。** 管理作品和章节，进入专注模式，用 `⌘S` 保存。
-- **从一个画面或一句对白开书。**「陪我理故事」每次只问一个问题。可以带着思路笔记进入三步建书向导，已有构思也可以直接填写作品信息。
-- **带着现有书稿开工。** 导入 TXT 或 Markdown，把原文、章节摘要和故事记忆带进续写，也可以从参考书稿中构思一部新作。[书稿导入步骤](#从已有书稿开始)
-- **保留每次保存的版本。** 查看章节历史；恢复会创建新版本。未保存导航保护和版本校验帮助避免意外覆盖。
+- **富文本与 Markdown 写作。** 可以搜索章节、切换专注模式。输入时自动保存本机草稿，点「存为版本」或按 `⌘S` 可生成章节版本。
+- **从书名或灵感开写。** 输入书名就能打开第一章。想先理思路，可以探索一幕场景，再把笔记带进新书。
+- **带着现有书稿开工。** 导入 TXT、Markdown 或 EPUB，核对分章后续写。直接导入可跳过模型分析，从参考书稿构思新作需要模型。[书稿导入步骤](#从已有书稿开始)
+- **保留每次保存的版本。** 在「版本历史」对比旧稿与当前版本。恢复旧稿会新建版本，已有记录仍可查看。
 - **只改选中的文字。** 在富文本或 Markdown 正文中划选文字，点「AI 编辑选中文字」，写下修改要求，对照原文与建议后点「替换选区」。替换先进入草稿，保存时才创建版本。整章「生成预览」则在点「采纳为新版本」时直接创建版本。
-
-<p align="center">
-  <img src="docs/assets/writing.webp" alt="NovelForge 写作工作台：章节导航、书稿和版本检查器" width="100%" />
-  <br/>
-  <sub>石墨色导航、白色正文页，以及独立的故事检查器。</sub>
-</p>
 
 ---
 
 ### 2. 有来源可查的故事知识库与 RAG
 
-- **查看写到这一段时已经发生了什么。** 把光标放进某段，在正文下方展开「第 N 段 · 写到这里的记忆」，可查看前章结尾、此前已确认的变化与来源段落，作者构思单独列出。例如，主角在第 4 段才知道的秘密，改写第 5 段时就可以引用。改动来源段落或其前文后，受影响的旧记录会在全书记忆文件中标为待核对。
+- **查看写到这一段时已经发生了什么。** 把光标放进某段，打开「查这里的设定」，可查看前文、已确认的变化、来源段落和作者构思。点出处可跳到原文，再点「返回写作位置」继续写。例如，主角在第 4 段才知道的秘密，改写第 5 段时就可以引用。改动来源段落或其前文后，受影响的旧记录会在全书记忆文件中标为待核对。
 - **记下本段发生的变化。** 保存正文后展开「记下本段发生的变化」，填写追踪对象及新状态，也可以点「从本段提取候选」。演示模式摘录原文，连接模型后可以生成候选。核对后点「确认记入」。划词修改默认参考选区之前的记忆，可在编辑对话框中关闭。
-- **整理自己的参考资料。** 导入文本资料，管理已索引来源和修订版本。
+- **整理自己的参考资料。** 在「知识与设定」添加第一份资料，可搜索已确认来源，也可以将待核实的条目纳入检索。
 - **检索相关故事细节。** 可按文本检索并使用 SQLite FTS5 加速，配置嵌入模型后还可检索语义相近的段落。Codex CLI 和 DeepSeek 配置使用文本检索。
 - **查看命中依据。** 在来源详情中核对段落、来源标识和修订版本。
 - **控制进入上下文的内容。** 检索遵守小说归属、资料可见性与当前章节版本；近期章节上下文排除当前章和未来章节。
-
-<p align="center">
-  <img src="docs/assets/knowledge.webp" alt="故事知识检索结果及所选来源的内容与修订详情" width="95%" />
-  <br/>
-  <sub>先读命中的原文与出处，再判断它能支持什么建议。</sub>
-</p>
 
 ---
 
 ### 3. 可查看过程的 Agent、Function Calling 与 MCP
 
-- **查看助手的执行过程。** 持久化任务记录模型步骤、函数调用、工具观察结果和引用来源。
+- **先看任务结果与依据。** 打开「检查与任务」查看结果、出处和待审核操作，展开「执行记录」可检查已完成的步骤与工具调用。
 - **给任务设定边界。** 限制轮数、工具调用次数、时间和 token 预算，支持取消与明确的结束状态。
 - **审核会产生改动的操作。** 写工具审批绑定确切参数；正式设定提案仍需作者单独采纳。
 - **连接可信的 MCP 服务。** 使用官方 SDK，支持 stdio 与 Streamable HTTP。在「设置与连接 → MCP 工具」点「添加 DeepWiki」，可添加查询公开 GitHub 仓库资料的预设，初始禁用，白名单包含三项读取或提问工具。启用连接、允许本次任务使用 MCP 并批准调用后，查询才会发给 DeepWiki。
 - **选择写作模型。** 可以先用内置演示，再按需复用本机 Codex CLI 的登录、连接 DeepSeek 官方 API，或用 Ollama 在 Mac 上运行 Gemma。也支持自定义 OpenAI 兼容服务。
-
-<p align="center">
-  <img src="docs/assets/agent.webp" alt="Agent 任务历史、模型步骤、工具参数、结果及已取消操作" width="95%" />
-  <br/>
-  <sub>记录区分已完成与已取消的操作。截图使用虚构故事和本地测试模型。</sub>
-</p>
 
 NovelForge 当前是 **MCP 客户端**。向外提供小说资料的 MCP 服务端、ACP Agent 连接、社区 Skill 市场尚未实现。
 
@@ -137,7 +107,7 @@ NovelForge 当前是 **MCP 客户端**。向外提供小说资料的 MCP 服务�
 - **项目保存在 Mac 上。** 桌面应用自带本地 API，使用 SQLite；普通用户无需单独运行 Python、数据库服务或 Docker。
 - **直接打开本地工作台。** Mac 应用无需注册或输入 NovelForge 密码。同一桌面数据库中原来分属不同账户的作品会汇集到一个书库。浏览器开发环境仍使用账户登录。
 - **升级时保留资料。** 对已识别的旧数据库先备份再执行版本迁移；工程归档支持备份及导入导出。
-- **查看或导出一本书的记忆。** 打开「陪我理故事 → 这本书的记忆文件」，可查看全书状态、人物状态、章节状态、事件时间线、伏笔与待解问题五份 Markdown 文档，以及已保存正文的 JSONL 段落索引。在侧栏点「作品导出与恢复 → 备份工程 ZIP」即可导出。六份文件都在 ZIP 的 `memory/` 目录。
+- **查看或导出一本书的记忆。** 打开「构思 → 这本书的记忆文件」，可查看全书状态、人物状态、章节状态、事件时间线、伏笔与待解问题五份 Markdown 文档，以及已保存正文的 JSONL 段落索引。在侧栏用「作品菜单 → 备份工程 ZIP」即可导出。六份文件都在 ZIP 的 `memory/` 目录。
 - **服务只在本机运行。** sidecar 使用动态 loopback 端口和每次启动的请求凭证，随应用退出。
 - **了解一次请求会把书稿发到哪里。** 使用 DeepSeek 时，选入的写作上下文会发给 DeepSeek。Codex CLI 在本机启动，由它连接的模型服务处理请求。如需在 Mac 上推理，可使用本机服务中已安装的 Gemma 模型。MCP 工具也可能将参数发送给对应服务。
 
@@ -149,7 +119,7 @@ NovelForge 当前是 **MCP 客户端**。向外提供小说资料的 MCP 服务�
 
 ### 桌面版 · macOS Apple Silicon
 
-当前源码版本为 **0.2.1**。要体验「陪我理故事」和逐段记忆，可按下方步骤从源码构建。**2026-12-02** 的 Apple Silicon 开发构建已生成 `NovelForge.app`，签名与包内 sidecar 检查均已通过。下方 11 月验证记录中的 DMG 对应当时的构建。
+当前源码版本为 **0.2.1**。要体验当前工作台，可按下方步骤从源码构建。**2026-12-02** 的 Apple Silicon 开发构建已生成 `NovelForge.app`，签名与包内 sidecar 检查均已通过。下方 11 月验证记录中的 DMG 对应当时的构建。
 
 本次开发构建使用 ad-hoc 临时签名，Developer ID 签名、Apple 公证和干净机器分发验证尚未完成。**仅维护 macOS**；Intel Mac 尚未验证，历史 Android/Windows 脚手架不再提供支持。
 
@@ -179,7 +149,7 @@ uv run --project apps/api python scripts/verify_macos_bundle.py \
 
 ### 连接写作模型
 
-打开「设置与连接 → 模型服务」，选择服务提供方。
+打开「设置与连接 → 模型服务」，选择服务提供方。配置界面会显示该服务需要的字段，其他选项可在「高级设置」里展开。
 
 | 提供方 | 接入准备 |
 | --- | --- |
@@ -192,27 +162,27 @@ uv run --project apps/api python scripts/verify_macos_bundle.py \
 
 ### 开始第一个故事
 
-1. 打开 Mac 应用即可进入本地工作台。侧栏点「开新书，先聊灵感」，还没想好书名也能开始。每次可以选一个方向、用自己的话回答，或先留白。如果不喜欢某个走向，写下原因并点「请 AI 换个角度问」，就能记下这条想法，换个角度接着聊同一话题。点「带着这些想法去建书」，核对构思、按需添加首章，创建后笔记随作品保存。
-2. 给已有作品接着理思路，在侧栏打开「陪我理故事」，选择「接下来的发展」等话题。想从当前章节结尾往下聊，可以勾选「追问时参考当前章末尾」。在「我的思路笔记」里可回看并修改答案，改动较早的回答后，后续笔记会标为「待核对」。
-3. 默认演示模式使用内置问题，无需模型密钥。在「设置与连接」中连接写作模型后，点「记下，接着聊」或「请 AI 换个角度问」可获得个性化追问。模型会收到构思、相关笔记及本次输入。勾选参考章末时，还会收到章末片段和该处的记忆。
-4. 在「书稿」写下并保存章节，用逐段记忆追踪变化，在「知识与设定」添加参考文本，也可以到「创作助手」核对来源并审批操作。
+1. 打开 Mac 应用即可进入本地工作台。在「作品库」点「开始写新书」，输入书名后点「开始写作」，即可在第一章落笔。书的构思、题材或首章信息可在「更多作品设置」补充。
+2. 想先聊一个画面，在作品库点「先聊聊灵感」。可以选一个方向，用自己的话回答，或跳过问题。点「带着这些想法去建书」，笔记会随作品保存。
+3. 给已有作品接着理思路，打开侧栏的「构思」。展开「切换话题或参考正文」可以挑话题，也可以纳入当前章末片段。在「我的思路笔记」里可回看并修改答案，改动较早的回答后，后续笔记会标为「待核对」。
+4. 默认演示模式使用内置问题，无需模型密钥。连接写作模型后，个性化追问可将构思、相关笔记及本次输入发给模型。选择参考章末时，还会发送章末片段和该处的记忆。
 
 ### 接着写、审稿与交付
 
-- 重新打开工作台时，会回到上次仍可访问的作品与章节。若本机草稿与已保存版本冲突，可先对照两份内容，再沿用草稿原格式或用 Markdown 手动合并。点「保存」才会形成新版本。
-- 在「本章计划」比较或合并写作方向，确认场景计划。保存正文，点「开始审稿与定稿」，处理尚待审核的分析提案。在「定稿前核对」中查看章末已确认记忆，可按来源段落补记变化，再勾选核对项并点「确认定稿」。之后可用「重开修改」回到草稿状态。需一次修改多处时，把互不重叠的选区加入「统一审阅批注」，分别填写要求，勾选建议后一起应用。
-- 在侧栏「作品导出与恢复」下载已保存的整书 TXT、Markdown 或工程 ZIP。点「从工程 ZIP 恢复副本」，可将不超过 25 MiB 的 NovelForge 工程 ZIP 恢复为独立作品。
-- 在「陪我理故事 → 这本书的记忆文件 → 待核记忆」点「定位到当前正文」。编辑器会打开来源章节，段落文字与所示出处一致时会选中该段。条目没有对应的当前段落时，可点「打开来源章节」查看。回到条目，可按当前出处重新确认，或将其弃用。
+- 重新打开工作台时，会回到上次仍可访问的作品与章节。若本机草稿与已保存版本冲突，可先对照两份内容，再沿用草稿原格式或用 Markdown 手动合并。点「存为版本」形成新版本。在「版本历史」可以预览旧稿，或与当前保存版本对比。
+- 在「本章管理 → 规划本章」比较或合并写作方向，确认场景计划。写完后存为版本，点「开始审稿」，处理尚待审核的分析提案。在「定稿前核对」中查看章末已确认记忆，可按来源段落补记变化，再勾选核对项并点「确认定稿」。之后可用「重开修改」回到草稿状态。需一次修改多处时，把互不重叠的选区加入「统一审阅批注」，分别填写要求，勾选建议后一起应用。
+- 在侧栏的「作品菜单」下载已保存的整书 TXT、Markdown 或工程 ZIP。在「作品库」点「恢复工程备份」，可将不超过 25 MiB 的 NovelForge 工程 ZIP 恢复为独立作品。
+- 在「构思 → 这本书的记忆文件 → 待核记忆」点「定位到当前正文」。编辑器会打开来源章节，段落文字与所示出处一致时会选中该段。条目没有对应的当前段落时，可点「打开来源章节」查看。回到条目，可按当前出处重新确认，或将其弃用。
 
-在「设置与连接 → 模型服务 → 按写作阶段选择模型」中，可以为规划、写稿、审稿、改稿和书稿分析填写同一服务商的不同模型 ID。每项可单独测试。留空使用当前服务商的默认对话模型。
+在「设置与连接 → 模型服务 → 高级设置 → 为各写作阶段指定模型」中，可以为规划、写稿、审稿、改稿和书稿分析填写同一服务商的不同模型 ID。每项可单独测试。留空使用当前服务商的默认对话模型。
 
 ### 从已有书稿开始
 
-1. 从侧栏打开「导入书稿 / 参考书构思」。填写书名，粘贴正文，或选择 UTF-8 编码的 TXT、Markdown 文件，也可以打开不超过 32 MiB 的 EPUB。正文最多 200 万字符。EPUB 的文字按阅读顺序在本机提取，图片和脚本不会导入。
+1. 在「作品库」点「导入书稿」，选择 UTF-8 编码的 TXT、Markdown 文件，或打开不超过 32 MiB 的 EPUB。也可以粘贴正文并修改书名。在「导入用途」里可选择续写现有书稿，或参考书稿构思新作。正文最多 200 万字符。EPUB 的文字按阅读顺序在本机提取，图片和脚本不会导入。
 2. 预览分章，按需修正章节标题或边界。未配置模型时也可以保留原文并直接导入。
-3. 如需 AI 分析，点「分析书稿」。所选模型会按阅读顺序分批接收正文，建书前可修改或移除分析中的人物状态与未解线索。「参考书稿构思新作」需要连接模型。
+3. 如需 AI 分析，点「分析书稿」。界面会在按钮旁标明发送目的地，所选模型会按阅读顺序分批接收正文，建书前可修改或移除分析中的人物状态与未解线索。「参考书稿构思新作」需要连接模型。
 
-**稍后继续导入。** 保持应用运行，关掉导入窗口即可让分析在后台继续。侧栏「任务中心」会显示书名与批次进度。点「暂停分析」会停止请求后续批次，已发出的批次仍可能完成。退出再启动应用后，从「任务中心 → 打开导入任务」可接着分析，或核对已保存的结果。
+**稍后继续导入。** 保持应用运行，关掉导入窗口即可让分析在后台继续。顶栏「任务中心」会显示书名与批次进度。点「暂停分析」会停止请求后续批次，已发出的批次仍可能完成。退出再启动应用后，从「任务中心 → 打开导入任务」可接着分析，或核对已保存的结果。
 
 本机为每个作者保留一个导入任务。开始分析时，书稿和分章会存入本机 IndexedDB。从分章预览或核对结果页关闭窗口，也会保存该阶段的任务。建书成功会清空任务，点「移除导入任务」可从任务中心移除其书稿与预览。如果本机任务存储不可用，任务仅在本次运行中保留。
 
@@ -255,7 +225,7 @@ uv run --project apps/api python scripts/verify_macos_bundle.py \
 
 | 主题 | 文档 |
 | --- | --- |
-| 产品与设计 | [产品需求](docs/PRD.md) · [UI 设计](docs/UI_DESIGN.md) · [Figma](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) |
+| 产品与设计 | [产品需求](docs/PRD.md) · [UI 设计](docs/UI_DESIGN.md) · [早期 Figma 设计稿](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) |
 | 架构与数据 | [架构](docs/ARCHITECTURE.md) · [数据库](docs/DATABASE.md) · [API](docs/API.md) |
 | Agent 与知识 | [能力规格](docs/AGENT_SPEC.md) · [实现与差距](docs/AGENT_GAP_ANALYSIS.md) |
 | 开发与打包 | [开发指南](docs/DEVELOPMENT.md) · [桌面指南](apps/desktop/README.md) · [图标打包](docs/MACOS_ICON_PACKAGING.md) |

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
@@ -66,23 +66,26 @@ describe("NovelForge workspace", () => {
     })));
   });
 
-  it("creates a project from the project rail", async () => {
+  it("opens the new book directly in its first chapter", async () => {
     let created = false;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith("/auth/me")) return response(user);
       if (url.endsWith("/novels") && init?.method === "POST") { created = true; return response(novel, 201); }
       if (url.endsWith("/novels")) return response(created ? [novel] : []);
-      if (url.endsWith("/chapters?limit=100")) return response({ items: [] });
+      if (url.endsWith("/chapters") && init?.method === "POST") return response(chapter, 201);
+      if (url.endsWith("/chapters?limit=100")) return response({ items: [chapter] });
+      if (url.endsWith("/chapters/chapter-1/versions")) return response([emptyVersion]);
+      if (url.endsWith("/chapters/chapter-1")) return response(chapter);
       return response({}, 404);
     });
     render(<App />);
-    await screen.findByRole("heading", { name: "创建第一部作品" });
-    const input = screen.getAllByLabelText("快速新建作品名称")[0];
-    fireEvent.change(input, { target: { value: "Star Sea" } });
-    fireEvent.submit(input.closest("form")!);
+    fireEvent.click(await screen.findByRole("button", { name: "开始写新书" }));
+    const setup = within(await screen.findByRole("dialog", { name: "新建作品" }));
+    fireEvent.change(setup.getByLabelText("书名"), { target: { value: "Star Sea" } });
+    fireEvent.click(screen.getByRole("button", { name: "开始写作" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${apiBase}/api/v1/novels`, expect.objectContaining({ method: "POST" })));
-    expect(await screen.findByRole("heading", { name: "还没有章节" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "第一章" })).toBeTruthy();
   });
 
   it("saves the selected editor mode with the current ETag", async () => {
@@ -101,7 +104,7 @@ describe("NovelForge workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
     const source = screen.getByLabelText("Markdown 源码");
     fireEvent.change(source, { target: { value: "# Draft" } });
-    fireEvent.click(screen.getAllByRole("button", { name: /保存/ }).find((button) => !button.hasAttribute("disabled"))!);
+    fireEvent.click(screen.getAllByRole("button", { name: "存为版本" }).find((button) => !button.hasAttribute("disabled"))!);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${apiBase}/api/v1/novels/novel-1/chapters/chapter-1`, expect.objectContaining({
       method: "PATCH",
       headers: expect.objectContaining({ "if-match": '"1"' }),
@@ -149,9 +152,9 @@ describe("workspace runtime regressions", () => {
   it("opens guided project setup from the first-project empty state", async () => {
     mockWorkspace((url) => url.endsWith("/novels") ? Promise.resolve(response([])) : undefined);
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "新建作品向导" }));
-    expect(await screen.findByRole("dialog", { name: "新建作品" })).toBeTruthy();
-    expect(screen.getByLabelText("作品名称")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "开始写新书" }));
+    const setup = within(await screen.findByRole("dialog", { name: "新建作品" }));
+    expect(setup.getByLabelText("书名")).toBeTruthy();
   });
 
   it("does not open project setup when a draft could not be stored locally", async () => {
@@ -160,7 +163,7 @@ describe("workspace runtime regressions", () => {
     await screen.findByRole("heading", { name: "第一章" });
     fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
     fireEvent.change(screen.getByLabelText("Markdown 源码"), { target: { value: "Keep this manuscript" } });
-    fireEvent.click(screen.getByRole("button", { name: "新建作品" }));
+    fireEvent.click(screen.getByRole("button", { name: "作品库" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect((await screen.findByRole("alert")).textContent).toContain("请先保存当前修改");
     expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("Keep this manuscript");
@@ -176,7 +179,7 @@ describe("workspace runtime regressions", () => {
     await screen.findByRole("heading", { name: "知识与设定" });
     fireEvent.click(screen.getByRole("button", { name: /^书稿/ }));
     expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("A draft that stays on the desk");
-    expect(screen.getByText("有未保存修改")).toBeTruthy();
+    expect(screen.getByText("草稿已保存在本机")).toBeTruthy();
   });
 
   it("saves the draft with the desktop keyboard shortcut and current ETag", async () => {
@@ -243,7 +246,7 @@ describe("workspace runtime regressions", () => {
     expect(screen.getByText("Theirs")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("手动合并（Markdown）"), { target: { value: "Mine and theirs" } });
     fireEvent.click(screen.getByRole("button", { name: "将合并结果放入编辑器" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "存为版本" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/chapters/chapter-1"),
       expect.objectContaining({ method: "PATCH", headers: expect.objectContaining({ "if-match": '"2"' }),
         body: JSON.stringify({ content_format: "markdown", markdown: "Mine and theirs" }) })));
@@ -257,13 +260,13 @@ describe("workspace runtime regressions", () => {
     await screen.findByRole("heading", { name: "第一章" });
     fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
     fireEvent.change(screen.getByLabelText("Markdown 源码"), { target: { value: "First save" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "存为版本" }));
     await waitFor(() => expect(completeSave).toBeTypeOf("function"));
     fireEvent.change(screen.getByLabelText("Markdown 源码"), { target: { value: "Newer unsaved edit" } });
     completeSave(response({ ...chapter, current_version: 2 }, 200, { ETag: '"2"' }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "保存" }).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "存为版本" }).hasAttribute("disabled")).toBe(false));
     expect((screen.getByLabelText("Markdown 源码") as HTMLTextAreaElement).value).toBe("Newer unsaved edit");
-    expect(screen.getByText("有未保存修改")).toBeTruthy();
+    expect(screen.getByText("草稿已保存在本机")).toBeTruthy();
   });
 
   it("shows failed generation errors instead of an empty preview", async () => {

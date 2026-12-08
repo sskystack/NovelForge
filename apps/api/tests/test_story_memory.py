@@ -92,8 +92,17 @@ def test_memory_at_cursor_export_reimport_and_stale_source(client):
         "stable_digest": digest(["空座", body["text"]]),
     }
     assert at(first, extended)["facts"][0]["value"] == "已拿回"
-    assert at(later, pos())["facts"][0]["value"] == "已拿回"
-    assert at(later, pos())["earlier_evidence"][0]["text"] == body["text"]
+    packet = at(later, pos())
+    fact = packet["facts"][0]
+    assert fact["value"] == "已拿回"
+    assert fact["chapter_id"] == first.rsplit("/", 1)[-1]
+    assert fact["paragraph"] == 2
+    assert fact["source_excerpt"] == body["text"]
+    evidence = packet["earlier_evidence"][0]
+    assert evidence["text"] == body["text"]
+    assert evidence["chapter_id"] == fact["chapter_id"]
+    assert evidence["paragraph"] == fact["paragraph"]
+    assert packet["previous_chapters"][0]["chapter_id"] == fact["chapter_id"]
     archive = client.get(base + "/export").content
     with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
         for name, expected in client.get(base + "/memory/files").json().items():

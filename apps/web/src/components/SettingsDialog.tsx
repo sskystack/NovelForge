@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api, csrfHeaders } from "../api";
+import "./workspace-panels.css";
 
 const stages = [
   ["planning", "规划"],
@@ -55,6 +56,28 @@ const defaults: AISettings = {
   timeout_seconds: 30,
   api_key_configured: false,
 };
+const providers = {
+  mock: {
+    label: "演示模型",
+    hint: "使用固定示例体验流程。直接写作和保存不需要连接模型。",
+  },
+  "codex-cli": {
+    label: "Codex CLI",
+    hint: "复用本机 Codex 登录。模型在 Codex 服务上运行。",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    hint: "模型请求将发往 DeepSeek。请填写该服务的 API 密钥。",
+  },
+  ollama: {
+    label: "Ollama / Gemma",
+    hint: "默认连接本机 Ollama。启动服务并下载模型后即可选择。",
+  },
+  "openai-compatible": {
+    label: "兼容 API",
+    hint: "模型请求将发往你填写的服务地址。",
+  },
+};
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "请求失败，请重试。";
 
@@ -98,9 +121,16 @@ export function SettingsDialog({
         onClose();
       }
       if (event.key !== "Tab") return;
-      const items = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+      const candidates = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button, input, select, textarea, summary, [tabindex="0"]',
       );
+      const items = candidates && Array.from(candidates).filter((element) => {
+        if (element.matches(':disabled, [tabindex="-1"]') || element.closest("[hidden]")) return false;
+        for (let parent = element.parentElement; parent && parent !== dialogRef.current; parent = parent.parentElement) {
+          if (parent.matches("details:not([open])") && parent.querySelector(":scope > summary") !== element) return false;
+        }
+        return true;
+      });
       if (!items?.length) return;
       const first = items[0],
         last = items[items.length - 1];
@@ -187,8 +217,12 @@ export function SettingsDialog({
     setModels([]);
     if (provider === "codex-cli" || provider === "ollama") await loadModels(data, "");
   });
-  const usesKey = !["codex-cli", "ollama"].includes(settings.provider);
-  const hasEndpoint = !["deepseek", "codex-cli"].includes(settings.provider);
+  const demoMode = settings.provider === "mock";
+  const usesKey = ["deepseek", "openai-compatible"].includes(settings.provider);
+  const customEndpoint = settings.provider === "openai-compatible";
+  const localEndpoint = settings.provider === "ollama";
+  const providerInfo = providers[settings.provider as keyof typeof providers];
+  const canClearKey = settings.api_key_configured && activeProvider === settings.provider;
   const saveModel = (event: FormEvent) => {
     event.preventDefault();
     void runAction(async () => {
@@ -309,17 +343,17 @@ export function SettingsDialog({
         });
         if (!data.ok)
           throw new Error(
-            data.message || `Connection failed for ${server.name}.`,
+            data.message || `无法连接 ${server.name}。`,
           );
         setDiscovered((items) => ({ ...items, [server.id]: data.tools }));
-        setNotice(`Connection test completed for ${server.name}.`);
+        setNotice(`已完成 ${server.name} 的连接测试。`);
       } else {
         await api(`/mcp/servers/${server.id}`, {
           method: "PATCH",
           headers: csrfHeaders(),
           body: JSON.stringify({ enabled: !server.enabled }),
         });
-        setNotice(`${server.name} ${server.enabled ? "已禁用" : "已启用"}.`);
+        setNotice(`${server.name} ${server.enabled ? "已禁用" : "已启用"}。`);
       }
       setServers((await api<Server[]>("/mcp/servers")).data);
     });
@@ -336,7 +370,7 @@ export function SettingsDialog({
       setServers((items) =>
         items.map((item) => (item.id === data.id ? data : item)),
       );
-      setNotice(`Tool permissions saved for ${server.name}.`);
+      setNotice(`已保存 ${server.name} 的工具权限。`);
     });
   const deleteServer = (server: Server) =>
     void runAction(async () => {
@@ -346,12 +380,12 @@ export function SettingsDialog({
       });
       setServers((items) => items.filter((item) => item.id !== server.id));
       setDeletingServer(null);
-      setNotice(`${server.name} removed. Story data was preserved.`);
+      setNotice(`已移除 ${server.name} 的连接及凭据。`);
     });
   return (
     <div className="modal-backdrop">
       <div
-        className="settings-dialog"
+        className="settings-dialog settings-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
@@ -360,7 +394,6 @@ export function SettingsDialog({
       >
         <header className="dialog-header">
           <div>
-            <p className="eyebrow">本地工作空间</p>
             <h1 id="settings-title">设置与连接</h1>
           </div>
           <button
@@ -375,10 +408,21 @@ export function SettingsDialog({
           className="settings-tabs"
           role="tablist"
           aria-label="设置分类"
+          onKeyDown={(event) => {
+            if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" ? "model" : event.key === "End" ? "mcp" : tab === "model" ? "mcp" : "model";
+            setTab(next);
+            setNotice("");
+            event.currentTarget.querySelector<HTMLButtonElement>(`#settings-tab-${next}`)?.focus();
+          }}
         >
           <button
             role="tab"
+            id="settings-tab-model"
+            aria-controls="settings-panel"
             aria-selected={tab === "model"}
+            tabIndex={tab === "model" ? 0 : -1}
             onClick={() => {
               setTab("model");
               setNotice("");
@@ -388,7 +432,10 @@ export function SettingsDialog({
           </button>
           <button
             role="tab"
+            id="settings-tab-mcp"
+            aria-controls="settings-panel"
             aria-selected={tab === "mcp"}
+            tabIndex={tab === "mcp" ? 0 : -1}
             onClick={() => {
               setTab("mcp");
               setNotice("");
@@ -397,7 +444,7 @@ export function SettingsDialog({
             <Plug size={16} /> MCP 工具
           </button>
         </div>
-        <div className="dialog-content">
+        <div className="dialog-content" id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
           {loading ? (
             <p className="loading-state">
               <LoaderCircle className="spin" size={18} /> 正在加载设置…
@@ -417,168 +464,137 @@ export function SettingsDialog({
               </button>
             </div>
           ) : tab === "model" ? (
-            <form className="settings-form" onSubmit={saveModel}>
-              <fieldset className="guide-controls" disabled={busy}><div
-                className={`info-card ${settings.provider === "mock" ? "demo-info" : ""}`}
-              >
-                <ShieldCheck size={20} />
-                <div>
-                  <strong>
-                    {settings.provider === "mock"
-                      ? "演示模型 · 流程测试模式"
-                      : settings.provider === "codex-cli" ? "使用本机 Codex 登录" : settings.provider === "ollama" ? "连接本机模型服务" : "凭据保存在本地服务"}
-                  </strong>
-                  <p>
-                    {settings.provider === "mock"
-                      ? "当前回复为固定测试输出。连接模型服务后可进行真实生成。"
-                      : usesKey ? "已保存的密钥不会回传界面。留空表示保留该服务的密钥。" : "保存后，未指定阶段模型的任务会使用此对话模型。"}
-                  </p>
-                </div>
-              </div>
-              <label>
-                服务提供方
-                <select
-                  disabled={busy}
-                  value={settings.provider}
-                  onChange={(event) =>
-                    selectProvider(event.target.value)
-                  }
-                >
-                  <option value="mock">演示模型 · 固定输出</option>
-                  <option value="codex-cli">本机 Codex CLI</option>
-                  <option value="deepseek">DeepSeek 官方 API</option>
-                  <option value="ollama">本地模型 · Ollama / Gemma</option>
-                  <option value="openai-compatible">OpenAI 兼容服务 / 中转站</option>
-                </select>
-              </label>
-              {settings.provider === "codex-cli" && <p className="field-hint">复用本机 Codex 登录。模型由 Codex 服务运行；default 使用 CLI 默认模型。</p>}
-              {settings.provider === "ollama" && <p className="field-hint">启动 Ollama 并下载 Gemma 后即可选择已安装模型。其他本地兼容服务可修改地址。</p>}
-              {hasEndpoint && <label>
-                服务地址
-                <input
-                  type="url"
-                  value={settings.base_url}
-                  placeholder="https://api.example.com/v1"
-                  onChange={(event) =>
-                    { setSettings({ ...settings, base_url: event.target.value }); setModels([]); setApiKey(""); }
-                  }
-                />
-              </label>}
-              {settings.provider !== "mock" && <div className="guide-actions">
-                <button type="button" className="secondary" disabled={busy}
-                  onClick={() => void runAction(() => loadModels(settings, apiKey))}>读取模型列表</button>
-                {models.length > 0 && <label>可选模型<select disabled={busy}
-                  value={models.includes(settings.chat_model) ? settings.chat_model : ""}
-                  onChange={event => setSettings({ ...settings, chat_model: event.target.value })}>
-                  <option value="" disabled>选择模型</option>
-                  {models.map(id => <option key={id} value={id}>{id}</option>)}
-                </select></label>}
-              </div>}
-              <div className="form-columns">
+            <form className="settings-form model-settings" onSubmit={saveModel}>
+              <fieldset className="guide-controls" disabled={busy}>
                 <label>
-                  对话模型
-                  <input
-                    required
-                    placeholder="可直接填写模型 ID"
-                    value={settings.chat_model}
-                    onChange={(event) =>
-                      setSettings({
-                        ...settings,
-                        chat_model: event.target.value,
-                      })
-                    }
-                  />
+                  服务提供方
+                  <select value={settings.provider} onChange={(event) => selectProvider(event.target.value)}>
+                    {Object.entries(providers).map(([value, option]) => <option value={value} key={value}>{option.label}</option>)}
+                    {!providerInfo && <option value={settings.provider}>{settings.provider}</option>}
+                  </select>
                 </label>
-                {hasEndpoint && <label>
-                  嵌入模型
-                  <input
-                    placeholder="可选，留空使用文本检索"
-                    value={settings.embedding_model}
-                    onChange={(event) =>
-                      setSettings({
-                        ...settings,
-                        embedding_model: event.target.value,
-                      })
-                    }
-                  />
-                </label>}
-              </div>
-              {settings.provider !== "mock" && <details>
-                <summary>按写作阶段选择模型</summary>
-                <div className="settings-form">
-                  <p className="field-hint">同一服务商可给各阶段指定模型。留空时使用上方的对话模型。</p>
-                  <datalist id="stage-model-ids">{models.map(id => <option key={id} value={id} />)}</datalist>
-                  {stages.map(([stage, label]) => <div className="form-columns" key={stage}>
-                    <label>{label}模型
-                      <input list="stage-model-ids" maxLength={200}
-                        value={settings.stage_models?.[stage] ?? ""}
-                        placeholder={settings.chat_model || "沿用对话模型"}
-                        onChange={event => setSettings({
-                          ...settings, stage_models: { ...settings.stage_models, [stage]: event.target.value },
-                        })} />
-                    </label>
-                    <button type="button" className="secondary" disabled={busy || !settings.stage_models?.[stage]?.trim()}
-                      onClick={() => testModel(settings.stage_models?.[stage]?.trim())}>测试{label}模型</button>
-                  </div>)}
+                <div className={`info-card ${demoMode ? "demo-info" : ""}`}>
+                  <ShieldCheck size={19} aria-hidden="true" />
+                  <div>
+                    <strong>
+                      {activeProvider === settings.provider ? `${providerInfo?.label || settings.provider} · 当前使用` : `${providerInfo?.label || settings.provider} · 保存后启用`}
+                    </strong>
+                    {providerInfo && <p>{providerInfo.hint}</p>}
+                  </div>
                 </div>
-              </details>}
-              {usesKey && <label>
-                API 密钥{" "}
-                <span className="muted">
-                  {settings.api_key_configured
-                    ? "已保存密钥"
-                    : "尚未配置密钥"}
-                </span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={apiKey}
-                  placeholder={
-                    settings.api_key_configured
-                      ? "留空保留现有密钥"
-                      : "输入服务密钥"
-                  }
-                  onChange={(event) => setApiKey(event.target.value)}
-                />
-              </label>}
-              {usesKey && settings.api_key_configured && activeProvider === settings.provider && (
-                <button
-                  type="button"
-                  className="text-button clear-key"
-                  disabled={busy}
-                  onClick={clearKey}
-                >
-                  清除已保存的模型密钥
-                </button>
-              )}
-              <label>
-                请求超时（秒）
-                <input
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={settings.timeout_seconds}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      timeout_seconds: Number(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <div className="dialog-actions">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy || !settings.chat_model}
-                  onClick={() => testModel()}
-                >
-                  测试当前连接
-                </button>
-                <button className="primary" disabled={busy}>
-                  <Check size={15} /> 保存模型设置
-                </button>
-              </div>
+                {customEndpoint && (
+                  <label>
+                    服务地址
+                    <input type="url" required value={settings.base_url} placeholder="https://api.example.com/v1"
+                      onChange={(event) => {
+                        setSettings({ ...settings, base_url: event.target.value });
+                        setModels([]);
+                        setApiKey("");
+                      }} />
+                  </label>
+                )}
+                {usesKey && (
+                  <div className="model-key">
+                    <label>
+                      <span className="model-key-label">
+                        API 密钥 <span className="muted">{settings.api_key_configured ? "已保存密钥" : "尚未配置密钥"}</span>
+                      </span>
+                      <input type="password" autoComplete="new-password" value={apiKey}
+                        placeholder={settings.api_key_configured ? "留空保留现有密钥" : "输入服务密钥"}
+                        onChange={(event) => setApiKey(event.target.value)} />
+                    </label>
+                    {canClearKey && (
+                      <button type="button" className="text-button clear-key" onClick={clearKey}>清除已保存的模型密钥</button>
+                    )}
+                  </div>
+                )}
+                {!demoMode && (
+                  <div className="model-choice">
+                    {models.length > 0 && (
+                      <label>
+                        可选模型
+                        <select value={models.includes(settings.chat_model) ? settings.chat_model : ""}
+                          onChange={(event) => setSettings({ ...settings, chat_model: event.target.value })}>
+                          <option value="" disabled>选择模型</option>
+                          {models.map(id => <option key={id} value={id}>{id}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      {models.length > 0 ? "或输入模型 ID" : "默认模型"}
+                      <input required placeholder={settings.provider === "codex-cli" ? "default" : "填写模型 ID"}
+                        value={settings.chat_model}
+                        onChange={(event) => setSettings({ ...settings, chat_model: event.target.value })} />
+                    </label>
+                    <button type="button" className="text-button" onClick={() => void runAction(() => loadModels(settings, apiKey))}>
+                      {models.length > 0 ? "刷新模型列表" : "读取模型列表"}
+                    </button>
+                  </div>
+                )}
+                {(!demoMode || canClearKey) && (
+                  <details className="workspace-disclosure model-advanced">
+                    <summary>高级设置</summary>
+                    <div className="settings-form">
+                      {localEndpoint && (
+                        <label>
+                          Ollama 服务地址
+                          <input type="url" value={settings.base_url} placeholder="http://127.0.0.1:11434/v1"
+                            onChange={(event) => {
+                              setSettings({ ...settings, base_url: event.target.value });
+                              setModels([]);
+                            }} />
+                        </label>
+                      )}
+                      {(customEndpoint || localEndpoint) && (
+                        <label>
+                          嵌入模型
+                          <input placeholder="留空使用文本检索" value={settings.embedding_model}
+                            onChange={(event) => setSettings({ ...settings, embedding_model: event.target.value })} />
+                        </label>
+                      )}
+                      {!demoMode && (
+                        <label>
+                          请求超时（秒）
+                          <input type="number" min={1} max={120} value={settings.timeout_seconds}
+                            onChange={(event) => setSettings({ ...settings, timeout_seconds: Number(event.target.value) })} />
+                        </label>
+                      )}
+                      {!demoMode && (
+                        <details className="workspace-disclosure">
+                          <summary>为各写作阶段指定模型</summary>
+                          <div className="settings-form">
+                            <p className="field-hint">留空时沿用默认模型。</p>
+                            <datalist id="stage-model-ids">{models.map(id => <option key={id} value={id} />)}</datalist>
+                            {stages.map(([stage, label]) => (
+                              <div className="form-columns" key={stage}>
+                                <label>{label}模型
+                                  <input list="stage-model-ids" maxLength={200} value={settings.stage_models?.[stage] ?? ""}
+                                    placeholder={settings.chat_model || "沿用默认模型"}
+                                    onChange={(event) => setSettings({
+                                      ...settings, stage_models: { ...settings.stage_models, [stage]: event.target.value },
+                                    })} />
+                                </label>
+                                <button type="button" className="secondary" disabled={!settings.stage_models?.[stage]?.trim()}
+                                  onClick={() => testModel(settings.stage_models?.[stage]?.trim())}>测试{label}模型</button>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                      {demoMode && canClearKey && (
+                        <button type="button" className="text-button clear-key" onClick={clearKey}>清除已保存的模型密钥</button>
+                      )}
+                    </div>
+                  </details>
+                )}
+                <div className="dialog-actions">
+                  {!demoMode && (
+                    <button type="button" className="secondary" disabled={!settings.chat_model} onClick={() => testModel()}>
+                      测试当前连接
+                    </button>
+                  )}
+                  <button className="primary"><Check size={15} aria-hidden="true" /> 保存模型设置</button>
+                </div>
               </fieldset>
             </form>
           ) : (

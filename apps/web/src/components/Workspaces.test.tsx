@@ -16,10 +16,10 @@ const json = (data: unknown, status = 200) =>
     headers: { "Content-Type": "application/json" },
   });
 const settings = {
-  provider: "mock",
+  provider: "deepseek",
   base_url: "",
-  chat_model: "mock-chat",
-  embedding_model: "mock-embedding",
+  chat_model: "deepseek-chat",
+  embedding_model: "",
   timeout_seconds: 30,
   api_key_configured: true,
 };
@@ -64,7 +64,7 @@ describe("创作助手", () => {
     render(<AgentWorkspace novelId="novel-1" draftDirty={false} />);
     expect(await screen.findByText("演示模型 · 固定输出")).toBeTruthy();
     expect(screen.getByText(/Lighthouse keeper/)).toBeTruthy();
-    expect(screen.getByText(/chapter version · 修订 2/)).toBeTruthy();
+    expect(screen.getByText(/章节原文 · 修订 2/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "批准操作" })).toBeTruthy();
   });
 
@@ -184,6 +184,15 @@ describe("创作助手", () => {
 });
 
 describe("Knowledge workspace", () => {
+  it("offers an immediate first-source action and keeps draft as the default scope", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => json([]));
+    render(<KnowledgeWorkspace novelId="novel-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "添加第一份资料" }));
+
+    expect(screen.getByRole("heading", { name: "添加故事资料" })).toBeTruthy();
+    expect((screen.getByLabelText("检索范围") as HTMLSelectElement).value).toBe("draft");
+  });
+
   it("selects a source and displays the exact revision and excerpt in its detail panel", async () => {
     const sources = [run.sources[0], { ...run.sources[0], chunk_id: "chunk-2", title: "第二份来源", source_revision: 7, content: "只有第二份来源包含的证据" }];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).endsWith("/documents") ? json([]) : json({ results: sources }));
@@ -231,6 +240,21 @@ describe("Local model and MCP settings", () => {
           (String(input).endsWith("/settings/ai") ? json(settings) : json([])),
       );
 
+  it("keeps demo mode free of connection fields and preserves its saved profile", async () => {
+    const profile = { ...settings, provider: "mock", chat_model: "mock-chat", api_key_configured: false };
+    const fetchMock = setup(url => url.endsWith("/settings/ai") ? json(profile) : undefined);
+    render(<SettingsDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+
+    expect(await screen.findByText("演示模型 · 当前使用")).toBeTruthy();
+    expect(screen.queryByLabelText("API 密钥")).toBeNull();
+    expect(screen.queryByLabelText("服务地址")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "保存模型设置" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/settings/ai",
+      expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"chat_model":"mock-chat"') }),
+    ));
+  });
+
   it("selects a discovered local Gemma and tests the unsaved choice", async () => {
     const profile = { ...settings, provider: "ollama", base_url: "http://127.0.0.1:11434/v1",
       chat_model: "", embedding_model: "", api_key_configured: false };
@@ -271,10 +295,10 @@ describe("Local model and MCP settings", () => {
         expect.objectContaining({
           method: "PATCH",
           body: JSON.stringify({
-            provider: "mock",
+            provider: "deepseek",
             base_url: "",
-            chat_model: "mock-chat",
-            embedding_model: "mock-embedding",
+            chat_model: "deepseek-chat",
+            embedding_model: "",
             timeout_seconds: 30,
           }),
         }),
@@ -422,7 +446,7 @@ describe("Local model and MCP settings", () => {
       ),
     );
     expect(
-      await screen.findByText("Research removed. Story data was preserved."),
+      await screen.findByText("已移除 Research 的连接及凭据。"),
     ).toBeTruthy();
   });
 });

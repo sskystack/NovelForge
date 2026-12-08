@@ -1,19 +1,43 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, BookOpen, ChevronRight } from "lucide-react";
 import { api, csrfHeaders } from "../api";
 import { position, type Cursor } from "./memoryPosition";
+import "./writing.css";
+
+type Locate = (chapterId: string, paragraph: number, source: string) => void;
+type Citation = { source: string; chapter_id?: string; paragraph?: number };
+type Passage = Citation & { text: string };
 
 type Packet = {
   prefix_matches: boolean;
   author_intent: string[];
-  facts: {kind: string; subject: string; value: string; source: string}[];
+  facts: (Citation & { kind: string; subject: string; value: string; source_excerpt?: string })[];
   character_states: {name: string; state: string; order: string}[];
-  earlier_evidence: {source: string; text: string}[];
-  previous_chapters: {source: string; text: string}[];
+  earlier_evidence: Passage[];
+  previous_chapters: Passage[];
 };
 const kinds: Record<string, string> = { book: "全书状态", character: "人物状态", chapter: "章节状态", event: "事件时间线", thread: "伏笔与待解问题" };
 
-export function ParagraphMemory({ path, cursor, version, dirty, savedLines }: { savedLines: string[]; path: string; cursor: Cursor; version: number; dirty: boolean }) {
+function SourceLink({ citation, excerpt, onLocate }: { citation: Citation; excerpt: string; onLocate?: Locate }) {
+  const { chapter_id: chapterId, paragraph, source } = citation;
+  if (!chapterId || !onLocate) return <small className="memory-source-label">{source}</small>;
+  return <button type="button" className="text-button memory-source-link"
+    onClick={() => onLocate(chapterId, paragraph ?? 0, paragraph ? excerpt : "")}>
+    {source}<ArrowUpRight size={13} aria-hidden="true" />
+  </button>;
+}
+
+export function ParagraphMemory({ path, cursor, version, dirty, savedLines, onLocate, onResume }: {
+  savedLines: string[];
+  path: string;
+  cursor: Cursor;
+  version: number;
+  dirty: boolean;
+  onLocate?: Locate;
+  onResume: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const section = useRef<HTMLDetailsElement>(null);
   const [packet, setPacket] = useState<Packet | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -60,36 +84,92 @@ export function ParagraphMemory({ path, cursor, version, dirty, savedLines }: { 
     } catch (e) { if (currentKey.current === sourceKey) setError((e as Error).message); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <details className="paragraph-memory" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>第 {before + 1} 段 · 写到这里的记忆</summary>
-    {open && <div className="settings-form">
-      {packet ? <div>
-        {packet.author_intent.filter(Boolean).length > 0 && <p><strong>作者构思</strong>　{packet.author_intent.filter(Boolean).join(" · ")}</p>}
-        {packet.previous_chapters.filter(r => r.text).map((r,i) => <details key={i}><summary>前文 · {r.source}</summary><p>{r.text}</p></details>)}
-        {packet.earlier_evidence.map((r,i) => <details key={i}><summary>相关原文 · {r.source}</summary><p>{r.text}</p></details>)}
-        {packet.facts.map((r,i) => <p key={i}><strong>{r.subject}</strong>　{r.value} <small>{r.source}</small></p>)}
-        {packet.character_states.map((r,i) => <p key={i}><strong>{r.name}</strong>　{r.state}</p>)}
-        {!packet.facts.length && !packet.character_states.length && <p className="muted">此处尚无已确认的状态变化。</p>}
-        {!packet.prefix_matches && <p>前文草稿已改，只引用能够核对来源的记忆。</p>}
-      </div> : !error && <small>正在读取此处的记忆…</small>}
-      {cursor.nearby.trim() && <details><summary>此处之前的草稿</summary><p>{cursor.nearby}</p></details>}
-      <details key={sourceKey}><summary>记下本段发生的变化</summary>
-        <div className="settings-form"><p>{cursor.line || "先在正文中点选有内容的段落。"}</p>
-          {dirty && <small>保存正文后，就能把变化标到这一段。</small>}
-          <label>记到哪里<select value={kind} onChange={e => setKind(e.target.value)}>{Object.entries(kinds).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>追踪谁或什么<input maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="例如：阿岚知道的秘密、铜钥匙的去向" /></label>
-          <label>现在是什么状态<textarea rows={2} maxLength={600} value={value} onChange={e=>setValue(e.target.value)} /></label>
-          <div className="guide-actions"><button className="secondary" disabled={busy || dirty || !cursor.line} onClick={() => void act(true)}>从本段提取候选</button>
-          <button className="primary" disabled={busy || dirty || !cursor.line || !subject.trim() || !value.trim()} onClick={() => void act(false)}>确认记入</button></div>
+  const hasFacts = packet && (packet.facts.length > 0 || packet.character_states.length > 0);
+  const passages = packet ? [...packet.earlier_evidence, ...packet.previous_chapters.filter(({ text }) => text)] : [];
+  const locate: Locate | undefined = onLocate && ((chapterId, paragraph, excerpt) => {
+    if (section.current) section.current.open = false;
+    onLocate(chapterId, paragraph, excerpt);
+  });
+  return <details ref={section} className="paragraph-memory" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>
+      <BookOpen size={15} aria-hidden="true" />
+      <span>查这里的设定</span>
+      <span className="memory-location">第 {before + 1} 段</span>
+      <ChevronRight className="writing-chevron" size={14} aria-hidden="true" />
+    </summary>
+    {open && <div className="memory-panel">
+      <header className="memory-panel-heading">
+        <h3>第 {before + 1} 段之前</h3>
+        <button type="button" className="text-button" onClick={() => {
+          if (section.current) section.current.open = false;
+          onResume();
+        }}>继续写作</button>
+      </header>
+      {packet ? <>
+        {!packet.prefix_matches && <p className="memory-notice">前文草稿有改动，仅显示出处仍可核对的设定。</p>}
+        {hasFacts ? <div className="memory-facts">
+          {packet.facts.slice(-4).reverse().map((fact) => <article key={`${fact.kind}:${fact.subject}`}>
+            <h4>{fact.subject}</h4>
+            <p>{fact.value}</p>
+            <SourceLink citation={fact} excerpt={fact.source_excerpt ?? ""} onLocate={locate} />
+          </article>)}
+        </div> : <p className="muted">此处以前还没有已确认的设定。</p>}
+        {(packet.facts.length > 4 || packet.character_states.length > 0) && <details className="writing-subsection">
+          <summary>更多已确认的设定</summary>
+          <div className="memory-facts">
+            {packet.facts.slice(0, -4).reverse().map((fact) => <article key={`${fact.kind}:${fact.subject}`}>
+              <h4>{fact.subject}</h4>
+              <p>{fact.value}</p>
+              <SourceLink citation={fact} excerpt={fact.source_excerpt ?? ""} onLocate={locate} />
+            </article>)}
+            {packet.character_states.map((state) => <article key={`${state.name}:${state.order}`}>
+              <h4>{state.name}</h4><p>{state.state}</p>
+            </article>)}
+          </div>
+        </details>}
+        {passages.length > 0 && <details className="writing-subsection">
+          <summary>相关原文（{passages.length}）</summary>
+          <div className="memory-facts">{passages.map((passage) => <article key={`${passage.chapter_id ?? ""}:${passage.source}:${passage.paragraph ?? ""}`}>
+            <SourceLink citation={passage} excerpt={passage.text} onLocate={locate} />
+            <blockquote>{passage.text}</blockquote>
+          </article>)}</div>
+        </details>}
+        {packet.author_intent.some(Boolean) && <details className="writing-subsection">
+          <summary>作者构思</summary>
+          <ul>{packet.author_intent.filter(Boolean).map((intent, index) => <li key={index}>{intent}</li>)}</ul>
+        </details>}
+      </> : !error && <p className="muted" role="status">正在查找此处的设定…</p>}
+      {cursor.nearby.trim() && <details className="writing-subsection"><summary>此处之前的草稿</summary><blockquote>{cursor.nearby}</blockquote></details>}
+      {cursor.line && <details key={sourceKey} className="writing-subsection"><summary>记下本段发生的变化</summary>
+        <div className="writing-disclosure-content">
+          <blockquote>{cursor.line}</blockquote>
+          {dirty ? <p className="small muted">正文存为版本后，即可把变化记到这一段。</p> : <>
+            <label className="writing-field">类型<select value={kind} onChange={(event) => setKind(event.target.value)}>
+              {Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select></label>
+            <label className="writing-field">对象
+              <input maxLength={120} value={subject} onChange={(event) => setSubject(event.target.value)}
+                placeholder="例如：阿岚知道的秘密、铜钥匙的去向" />
+            </label>
+            <label className="writing-field">变化或结果
+              <textarea rows={2} maxLength={600} value={value} onChange={(event) => setValue(event.target.value)} />
+            </label>
+            <div className="review-actions">
+              <button type="button" className="secondary" disabled={busy} onClick={() => void act(true)}>从原文提取</button>
+              <button type="button" className="primary" disabled={busy || !subject.trim() || !value.trim()}
+                onClick={() => void act(false)}>确认记入</button>
+            </div>
+          </>}
         </div>
-      </details>
-      {message && <small role="status">{message}</small>}
-      {error && <p role="alert">{error}</p>}
+      </details>}
+      {message && <p className="small" role="status">{message}</p>}
+      {error && <div className="memory-error">
+        <p className="error" role="alert">{error}</p>
+        {!packet && <button type="button" className="text-button" onClick={() => setRefresh((value) => value + 1)}>重试</button>}
+      </div>}
     </div>}
   </details>;
 }
-
-type Locate = (chapterId: string, paragraph: number, source: string) => void;
 
 export function MemoryFiles({ novelId, onLocate }: { novelId: string; onLocate?: Locate }) {
   const [files, setFiles] = useState<Record<string,string>>({});

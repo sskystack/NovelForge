@@ -37,6 +37,7 @@ afterEach(() => {
 
 function enterManuscript() {
   fireEvent.change(screen.getByLabelText("书名"), { target: { value: source.title } });
+  fireEvent.click(screen.getByRole("button", { name: "手动粘贴正文" }));
   fireEvent.change(screen.getByLabelText("书稿正文"), { target: { value: source.text } });
 }
 
@@ -56,11 +57,14 @@ describe("Book import", () => {
       .mockResolvedValueOnce(json(novel, 201));
     const onCreated = vi.fn();
     const onClose = vi.fn();
-    render(<BookImport onClose={onClose} onCreated={onCreated} />);
+    render(<BookImport onClose={onClose} onCreated={onCreated} modelProvider="deepseek" activeModel="deepseek-chat" />);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "预览分章" }).disabled).toBe(true);
     enterManuscript();
     expect(fetch).not.toHaveBeenCalled();
-    await submitAnalysis();
+    fireEvent.click(screen.getByRole("button", { name: "预览分章" }));
+    expect(await screen.findByText(/书稿全文分批发送给DeepSeek API（deepseek-chat）/)).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "分析书稿" }));
     expect(await screen.findByText(/将导入 1 章/)).toBeTruthy();
     expect(screen.getByText("剧情概览")).toBeTruthy();
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -90,6 +94,7 @@ describe("Book import", () => {
     const onCreated = vi.fn();
     render(<BookImport onClose={vi.fn()} onCreated={onCreated} />);
     enterManuscript();
+    fireEvent.click(screen.getByText("导入用途", { exact: false, selector: "summary" }));
     fireEvent.click(screen.getByRole("radio", { name: /参考书稿构思新作/ }));
     await submitAnalysis();
     const create = await screen.findByRole<HTMLButtonElement>("button", { name: "创建原创作品" });
@@ -125,10 +130,12 @@ describe("Book import", () => {
       .mockResolvedValueOnce(json(boundaries))
       .mockResolvedValueOnce(json(novel, 201));
     const onCreated = vi.fn();
-    render(<BookImport onClose={vi.fn()} onCreated={onCreated} />);
+    render(<BookImport onClose={vi.fn()} onCreated={onCreated} modelProvider="mock" />);
     enterManuscript();
     fireEvent.click(screen.getByRole("button", { name: "预览分章" }));
     fireEvent.change(await screen.findByLabelText("章名"), { target: { value: "改过的章名" } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "分析书稿" }).disabled).toBe(true);
+    expect(screen.getByText(/直接导入只在本机处理/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "直接导入原稿" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(novel));
     expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toMatchObject({
@@ -148,6 +155,7 @@ describe("Book import", () => {
     fireEvent.change(input, { target: { files: [good] } });
     await screen.findByText("已读取 传信.md");
     expect(screen.getByLabelText<HTMLInputElement>("书名").value).toBe("传信");
+    fireEvent.click(screen.getByRole("button", { name: "查看或编辑正文" }));
     expect(screen.getByLabelText<HTMLTextAreaElement>("书稿正文").value).toBe(source.text);
     fireEvent.change(input, { target: { files: [invalid] } });
     expect((await screen.findByRole("alert")).textContent).toContain("UTF-8");

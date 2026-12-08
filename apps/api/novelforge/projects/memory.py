@@ -167,7 +167,7 @@ class BookMemory:
             -4:
         ]
 
-    def recall(self, earlier, chapter, cutoff, query):
+    def recall(self, earlier, chapter, cutoff, query, *, include_locations=False):
         # Look up earlier manuscript evidence without model calls or pre-built embeddings.
         # Approved names/aliases take precedence over the most recent repeated phrases.
         tail = query[-400:]
@@ -216,13 +216,19 @@ class BookMemory:
             for i, text in enumerate(lines, 1):
                 score = sum(4 if key in names else 1 for key in keys if key in text)
                 if score:
-                    hits.append((score, src.title, i, text[:350]))
+                    hits.append((score, src.title, i, text[:350], str(src.id)))
         return [
-            {"source": f"{title} · 第{i}段", "text": line}
-            for _, title, i, line in sorted(hits, reverse=True)[:4]
+            {
+                "source": f"{title} · 第{i}段",
+                "text": line,
+                **({"chapter_id": chapter_id, "paragraph": i} if include_locations else {}),
+            }
+            for _, title, i, line, chapter_id in sorted(
+                hits, key=lambda hit: hit[:4], reverse=True
+            )[:4]
         ]
 
-    def packet(self, chapter, pos: Position):
+    def packet(self, chapter, pos: Position, *, include_locations=False):
         rank = next(i for i, c in enumerate(self.chapters) if c.id == chapter.id)
         lines = self.lines(chapter)
         matched = pos.before <= len(lines) and digest(lines[: pos.before]) == pos.digest
@@ -245,8 +251,19 @@ class BookMemory:
                     "value": entry["value"],
                     "source": f"{origin.title} · 第{number}段",
                 }
+                if include_locations:
+                    facts[key].update(
+                        chapter_id=str(origin.id),
+                        paragraph=number,
+                        source_excerpt=self.lines(origin)[number - 1][:350],
+                    )
         previous = [
-            {"source": c.title, "text": "\n".join(self.lines(c)[-3:])[-700:]} for c in earlier[-2:]
+            {
+                "source": c.title,
+                "text": "\n".join(self.lines(c)[-3:])[-700:],
+                **({"chapter_id": str(c.id)} if include_locations else {}),
+            }
+            for c in earlier[-2:]
         ]
         # Untimed character biographies may contain later revelations. Here we use only
         # approved states whose effective time and source precede this chapter.
@@ -286,7 +303,9 @@ class BookMemory:
             "facts": list(facts.values())[-60:],
             "character_states": timed,
             "previous_chapters": previous,
-            "earlier_evidence": self.recall(earlier, chapter, cutoff, pos.nearby),
+            "earlier_evidence": self.recall(
+                earlier, chapter, cutoff, pos.nearby, include_locations=include_locations
+            ),
             "preceding_text": pos.nearby,
         }
 

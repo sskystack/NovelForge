@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
+  ArrowRight,
   ArrowUpRight,
   BookOpen,
   Bot,
+  ChevronDown,
   Check,
   ChevronRight,
+  ClipboardList,
   FileText,
   Focus,
   History,
   Library,
   LoaderCircle,
   LogOut,
-  PanelRight,
+  MoreHorizontal,
   Plus,
   RotateCcw,
   Save,
   Settings2,
-  ShieldCheck,
+  Search,
   Sparkles,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -77,7 +81,28 @@ function versionDraft(version: Version, base: string): Draft {
   };
 }
 
+function VersionPreview({ version, current }: { version: Version; current: boolean }) {
+  const content = versionDraft(version, "");
+  const text = content.mode === "markdown" ? content.markdown : serializeMarkdown(content.richContent);
+  return (
+    <section className="history-document">
+      <h3>{current ? "当前保存版本" : `版本 ${version.version_number}`}</h3>
+      {text.trim() ? <pre>{text}</pre> : <p className="muted">这一版没有正文。</p>}
+    </section>
+  );
+}
+
 type Mode = "rich" | "markdown";
+type WritingPosition = { paragraph: number; source: string; selectionStart: number; mode: Mode };
+type MemoryTarget = {
+  chapterId: string;
+  paragraph: number;
+  source: string;
+  click: number;
+  excerpt?: boolean;
+  selectionStart?: number;
+  mode?: Mode;
+};
 type Generation = {
   id: string;
   status: string;
@@ -146,37 +171,16 @@ function AuthScreen({
     }
   };
   return (
-    <main className="auth-shell">
+    <main className="auth-shell auth-login">
       <section className="auth-introduction">
         <div className="brand-mark">
           <BookOpen size={23} /> NovelForge
         </div>
-        <p className="eyebrow">NovelForge · macOS</p>
-        <h2>
-          专注故事，
-          <br />
-          从这一章
-          <br />
-          <em>继续。</em>
-        </h2>
-        <p>
-          在本地整理长篇书稿，检索故事资料，逐步审核助手建议。
-        </p>
-        <div className="auth-principles">
-          <span>
-            <FileText size={16} /> 版本记录
-          </span>
-          <span>
-            <ShieldCheck size={16} /> 作者审核
-          </span>
-        </div>
+        <h2>每一本书，<br />从一句开始。</h2>
+        <p>在 Mac 上写长篇，整理设定，回到上次写到的地方。</p>
       </section>
       <section className="auth-card">
-        <span className="badge">本地创作工作空间</span>
         <h1>{register ? "创建本地账户" : "登录工作空间"}</h1>
-        <p className="muted">
-          书稿、设定与创作助手，都在这里。
-        </p>
         <form onSubmit={submit}>
           {register && (
             <label>
@@ -230,7 +234,6 @@ function AuthScreen({
         >
           {register ? "已有账户？登录" : "注册本地账户"}
         </button>
-        <p className="auth-footnote">正文与设定始终由你决定。</p>
       </section>
     </main>
   );
@@ -263,7 +266,9 @@ function Workspace({
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [newTitle, setNewTitle] = useState("");
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [chapterFilter, setChapterFilter] = useState("");
+  const [focusChapter, setFocusChapter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [generation, setGeneration] = useState<Generation | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -279,13 +284,14 @@ function Workspace({
   const [view, setView] = useState<"manuscript" | "knowledge" | "agent" | "guide">(
     "manuscript",
   );
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<"history" | "assistant">(
-    "history",
-  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [previewVersion, setPreviewVersion] = useState<string | null>(null);
+  const historyDialog = useRef<HTMLDialogElement>(null);
+  const mainContent = useRef<HTMLDivElement>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [memoryTarget, setMemoryTarget] = useState<{ chapterId: string; paragraph: number; source: string; click: number }>();
+  const [memoryTarget, setMemoryTarget] = useState<MemoryTarget>();
+  const [memoryReturn, setMemoryReturn] = useState<(WritingPosition & { chapterId: string }) | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [activeModel, setActiveModel] = useState("");
@@ -427,7 +433,7 @@ function Workspace({
   );
 
   const loadProject = useCallback(
-    async (selected: Novel, preferLast = false) => {
+    async (selected: Novel, preferLast = false, focusOnOpen = false) => {
       const requestId = ++selection.current;
       setSelecting(true);
       setError("");
@@ -443,6 +449,10 @@ function Workspace({
           cursor = page.data.next_cursor;
         } while (cursor);
         setNovel(selected);
+        setChapterFilter("");
+        setMemoryReturn(null);
+        setMemoryTarget(undefined);
+        setFocusChapter(null);
         setChapter(null);
         setVersions([]);
         setChapters(items);
@@ -454,7 +464,10 @@ function Workspace({
         try { lastChapter = localStorage.getItem(`novelforge.last-chapter:${user.id}:${selected.id}`); }
         catch { /* Fall back to the first chapter. */ }
         const target = preferLast ? items.at(-1) : items.find((item) => item.id === lastChapter) || items[0];
-        if (target) await loadChapterFor(selected, target, requestId);
+        if (target) {
+          if (focusOnOpen) setFocusChapter(target.id);
+          await loadChapterFor(selected, target, requestId);
+        }
         else {
           setEtag("");
           setRichContent({ type: "doc", content: [] });
@@ -475,7 +488,12 @@ function Workspace({
     [loadChapterFor, setDocumentDirty, user.id],
   );
   const loadChapter = async (selected: Chapter) => {
-    if (novel && canNavigate()) await loadChapterFor(novel, selected);
+    if (!novel || !canNavigate()) return;
+    setFocusChapter(null);
+    setMemoryReturn(null);
+    setMemoryTarget(undefined);
+    setView("manuscript");
+    await loadChapterFor(novel, selected);
   };
 
   useEffect(() => {
@@ -507,29 +525,9 @@ function Workspace({
     };
   }, [loadProject, user.id]);
 
-  const createNovel = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!newTitle.trim() || !canNavigate()) return;
-    try {
-      const result = await api<Novel>("/novels", {
-        method: "POST",
-        headers: csrfHeaders(),
-        body: JSON.stringify({ title: newTitle }),
-      });
-      setNovels((items) => [result.data, ...items]);
-      setNewTitle("");
-      await loadProject(result.data);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "无法创建作品。",
-      );
-    }
-  };
-
   const createChapter = async () => {
     if (!novel || !canNavigate()) return;
+    mutation.current = true;
     const chapterNumber =
       Math.max(0, ...chapters.map((item) => item.chapter_number || 0)) + 1;
     const title = `第 ${chapterNumber} 章`;
@@ -539,6 +537,9 @@ function Workspace({
         headers: csrfHeaders(),
         body: JSON.stringify({ title, chapter_number: chapterNumber }),
       });
+      setChapterFilter("");
+      setFocusChapter(result.data.id);
+      setView("manuscript");
       setChapters((items) => [...items, result.data]);
       await loadChapterFor(novel, result.data);
     } catch (requestError) {
@@ -547,11 +548,14 @@ function Workspace({
           ? requestError.message
           : "无法创建章节。",
       );
+    } finally {
+      mutation.current = false;
     }
   };
 
   const recordDraft = (document: Pick<Draft, "mode" | "markdown" | "richContent">, base = etag) => {
     setDocumentDirty(true);
+    setFocusChapter(null);
     setNotice("");
     if (!chapter) return;
     latestTyping.current = { ...document, base, updated: Date.now() };
@@ -663,7 +667,7 @@ function Workspace({
         latestTyping.current = null;
         setDraftStored(false);
         setDocumentDirty(false);
-        setNotice("已保存");
+        setNotice("");
       } else if (latestTyping.current) {
         latestTyping.current = { ...latestTyping.current, base: result.response.headers.get("ETag") || `"${result.data.current_version}"` };
         try {
@@ -726,6 +730,7 @@ function Workspace({
       );
       await loadChapterFor(novel, result.data);
       setNotice("历史内容已恢复为新版本。");
+      setPreviewVersion(null);
     } catch (requestError) {
       setError(
         requestError instanceof Error &&
@@ -955,9 +960,71 @@ function Workspace({
       ).length,
     [plainText],
   );
+  const libraryVisible = libraryOpen || !novel;
+  const visibleChapters = chapters.filter((item) =>
+    `${item.chapter_number ?? ""} ${item.title}`.toLocaleLowerCase().includes(chapterFilter.trim().toLocaleLowerCase()),
+  );
+  const currentVersion = versions.find((version) => version.version_number === chapter?.current_version);
+  const selectedVersion = versions.find((version) => version.id === previewVersion) ?? currentVersion;
+  const showOnboarding = (guide = false) => {
+    if (!canNavigate()) return;
+    setStartInGuide(guide);
+    setOnboardingOpen(true);
+  };
+  const showImport = () => {
+    if (canNavigate()) setImportOpen(true);
+  };
+  const openProject = (item: Novel) => {
+    if (!canNavigate()) return;
+    setLibraryOpen(false);
+    setView("manuscript");
+    setFocusMode(false);
+    if (item.id !== novel?.id) void loadProject(item);
+  };
+  const changeView = (next: typeof view) => {
+    setView(next);
+    setFocusChapter(null);
+  };
+  useEffect(() => {
+    if (libraryVisible || view !== "manuscript" || !memoryTarget || memoryTarget.chapterId !== chapter?.id) {
+      mainContent.current?.scrollTo?.(0, 0);
+    }
+  }, [chapter?.id, libraryVisible, memoryTarget, view]);
+  useEffect(() => {
+    const dialog = historyDialog.current;
+    if (historyOpen && dialog && !dialog.open) dialog.showModal();
+    if (!historyOpen && dialog?.open) dialog.close();
+  }, [historyOpen]);
+  const openHistory = () => {
+    setError("");
+    setPreviewVersion(currentVersion?.id ?? null);
+    setHistoryOpen(true);
+  };
+  const goToMemory = (target: Omit<MemoryTarget, "click">) => {
+    const selected = chapters.find((item) => item.id === target.chapterId);
+    if (!novel || !selected || (target.chapterId !== chapter?.id && !canNavigate())) return false;
+    setMemoryTarget((current) => ({ ...target, click: (current?.click ?? 0) + 1 }));
+    setFocusChapter(null);
+    setView("manuscript");
+    setFocusMode(false);
+    if (target.chapterId !== chapter?.id) void loadChapterFor(novel, selected);
+    return true;
+  };
+  const locateMemory = (chapterId: string, paragraph: number, source: string, origin?: WritingPosition) => {
+    if (goToMemory({ chapterId, paragraph, source, excerpt: Boolean(origin) })) {
+      setMemoryReturn((previous) => {
+        if (!origin) return null;
+        return previous ?? (chapter ? { ...origin, chapterId: chapter.id } : null);
+      });
+    }
+  };
+  const returnToWriting = () => {
+    if (memoryReturn && goToMemory(memoryReturn)) setMemoryReturn(null);
+  };
+
   return (
     <main
-      className={`workspace ${focusMode ? "focus-mode" : ""} ${inspectorOpen ? "inspector-open" : ""} ${view !== "manuscript" ? "tools-view" : ""}`}
+      className={`workspace ${libraryVisible ? "library-view" : focusMode ? "focus-mode" : ""}`}
       onKeyDown={(event) => {
         if (
           (event.metaKey || event.ctrlKey) &&
@@ -973,221 +1040,198 @@ function Workspace({
       </a>
       <header className="topbar">
         <div className="topbar-brand">
-          <div className="brand-mark">
-            <BookOpen size={20} /> NovelForge
-          </div>
-          <span className="topbar-divider" />
-          <span className="workspace-label">创作工作台</span>
-        </div>
-        <div className="top-actions">
-          <span className="service-label">
-            <i
-              className={`service-indicator ${serviceStatus}`}
-              aria-label={`API ${serviceStatus}`}
-              title={`API ${serviceStatus}`}
-            />
-            <span>
-              {serviceStatus === "ready"
-                ? "本地服务正常"
-                : serviceStatus === "checking"
-                  ? "正在连接…"
-                  : "本地服务离线"}
-            </span>
-          </span>
-          {serviceStatus === "unavailable" && (
-            <button className="secondary" onClick={() => void reconnect()}>
-              重新连接
+          <div className="brand-mark"><span className="brand-icon"><BookOpen size={17} /></span> NovelForge</div>
+          {novel && (
+            <button className="topbar-library" type="button" onClick={() => {
+              if (libraryVisible) openProject(novel);
+              else if (canNavigate()) setLibraryOpen(true);
+            }}>
+              {libraryVisible ? "返回书稿" : "作品库"}
+              {libraryVisible ? <ArrowRight size={15} /> : <ChevronDown size={15} />}
             </button>
           )}
-          <button
-            className={`provider-button ${provider === "mock" ? "demo" : ""}`}
-            onClick={() => setSettingsOpen(true)}
-          >
-            {provider === "mock"
-              ? "演示模型"
-              : provider
-                ? (activeModel === "default" && provider === "codex-cli" ? "Codex 默认模型" : activeModel || "模型已配置")
-                : "配置模型"}
-          </button>
-          <span className="user-label">{user.display_name || user.email}</span>
-          <button
-            className="icon-button"
-            title="设置与连接"
-            onClick={() => setSettingsOpen(true)}
-          >
+        </div>
+        <div className="top-actions">
+          {serviceStatus === "unavailable" && (
+            <>
+              <span className="service-label" role="status">本地服务离线</span>
+              <button className="secondary" onClick={() => void reconnect()}>重新连接</button>
+            </>
+          )}
+          {!libraryVisible && view === "manuscript" && chapter && !selecting && (
+            <div className="editor-actions">
+              <span className={`save-state ${dirty && !draftStored ? "unsaved" : ""}`} role="status">
+                {saving
+                  ? "正在保存版本…"
+                  : dirty
+                    ? draftStored ? "草稿已保存在本机" : "草稿保存失败"
+                    : notice || `已保存 · ${versionLabel}`}
+              </span>
+              <button
+                className="secondary save-button"
+                title="存为版本（⌘S）"
+                disabled={!dirty || saving || Boolean(comparison)}
+                onClick={() => void save()}
+              >
+                <Save size={15} /> 存为版本
+              </button>
+            </div>
+          )}
+          <BookImport
+            key={user.id}
+            owner={user.id}
+            open={importOpen}
+            modelProvider={provider}
+            activeModel={activeModel}
+            onConfigureModel={() => setSettingsOpen(true)}
+            onOpen={showImport}
+            onAgentRuns={novel ? () => {
+              if (canNavigate()) {
+                setLibraryOpen(false);
+                changeView("agent");
+              }
+            } : undefined}
+            onClose={() => setImportOpen(false)}
+            onCreated={(created) => {
+              setImportOpen(false);
+              setLibraryOpen(false);
+              setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+              setView("manuscript");
+              setFocusMode(false);
+              void loadProject(created, true);
+            }}
+          />
+          <button className="icon-button" title="设置与连接" onClick={() => setSettingsOpen(true)}>
             <Settings2 size={18} />
           </button>
-          <button
-            className="icon-button"
-            title="退出登录"
-            onClick={() => void signOut()}
-          >
-            <LogOut size={17} />
-          </button>
+          <details className="workspace-menu account-menu">
+            <summary className="icon-button" aria-label="账户菜单"><MoreHorizontal size={20} /></summary>
+            <div className="workspace-popover">
+              <p className="menu-account-name">{user.display_name || user.email}</p>
+              <button type="button" onClick={() => void signOut()}><LogOut size={15} /> 退出登录</button>
+            </div>
+          </details>
         </div>
       </header>
       <div className="workspace-grid">
-        <aside className="sidebar" aria-label="项目导航">
-          <div className="sidebar-section">
-            <div className="sidebar-heading">
-              <span>作品库</span>
-              <button
-                className="icon-button"
-                title="新建作品"
-                onClick={() => {
-                  if (canNavigate()) setOnboardingOpen(true);
-                }}
-              >
-                <Plus size={16} />
+        {!libraryVisible && novel && (
+          <aside className="sidebar" aria-label="项目导航">
+            <div className="book-switcher">
+              <button className="project-item selected" title="切换作品" onClick={() => {
+                if (canNavigate()) setLibraryOpen(true);
+              }}>
+                <span className="book-spine-icon"><BookOpen size={17} /></span>
+                <span>{novel.title}</span>
               </button>
+              <ProjectArchive novel={novel} onRestored={(created) => {
+                setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+                openProject(created);
+              }} />
             </div>
-            <form className="new-project" onSubmit={createNovel}>
-              <input
-                id="new-project"
-                aria-label="快速新建作品名称"
-                placeholder="快速新建作品…"
-                value={newTitle}
-                onChange={(event) => setNewTitle(event.target.value)}
-              />
-              <button
-                type="submit"
-                className="icon-button"
-                title="创建作品"
-                disabled={!newTitle.trim()}
-              >
-                <Plus size={15} />
-              </button>
-            </form>
-            <button type="button" className="text-button" onClick={() => {
-              if (canNavigate()) { setStartInGuide(true); setOnboardingOpen(true); }
-            }}>开新书，先聊灵感</button>
-            <button type="button" className="text-button" onClick={() => {
-              if (canNavigate()) setImportOpen(true);
-            }}>导入书稿 / 参考书构思</button>
-            <ProjectArchive novel={novel} onRestored={(created) => {
-              setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
-              if (!mutation.current && (!dirtyRef.current || draftStored)) {
-                setView("manuscript");
-                void loadProject(created);
-              }
-            }} />
-            <BookImport key={user.id} owner={user.id} open={importOpen}
-        onOpen={() => { if (canNavigate()) setImportOpen(true); }}
-        onAgentRuns={novel ? () => { if (canNavigate()) setView("agent"); } : undefined}
-        onClose={() => setImportOpen(false)} onCreated={(created) => {
-        setImportOpen(false);
-        setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
-        setView("manuscript");
-        setFocusMode(false);
-        void loadProject(created, true);
-      }} />
-            <div className="project-list">
-              {novels.map((item) => (
-                <button
-                  title={item.title}
-                  className={`project-item ${novel?.id === item.id ? "selected" : ""}`}
-                  key={item.id}
-                  onClick={() => {
-                    if (canNavigate()) void loadProject(item);
-                  }}
-                >
-                  <BookOpen size={17} />
-                  <span>{item.title}</span>
-                  <ChevronRight size={14} />
+            <section className="chapter-navigation">
+              <div className="sidebar-heading">
+                <span>章节 <span className="chapter-count">{chapters.length}</span></span>
+                <button className="icon-button" onClick={() => void createChapter()} title="添加章节">
+                  <Plus size={17} />
                 </button>
-              ))}
-            </div>
-          </div>
-          {novel && (
-            <>
-              <nav className="workspace-nav" aria-label="工作区">
-                <button
-                  className={view === "manuscript" ? "active" : ""}
-                  aria-current={view === "manuscript" ? "page" : undefined}
-                  onClick={() => setView("manuscript")}
-                >
-                  <FileText size={17} />
-                  书稿<span>{chapters.length}</span>
-                </button>
-                <button
-                  className={view === "knowledge" ? "active" : ""}
-                  aria-current={view === "knowledge" ? "page" : undefined}
-                  onClick={() => setView("knowledge")}
-                >
-                  <Library size={17} />
-                  知识与设定
-                </button>
-                <button className={view === "guide" ? "active" : ""}
-                  aria-current={view === "guide" ? "page" : undefined}
-                  onClick={() => setView("guide")}>
-                  <Sparkles size={17} /> 陪我理故事
-                </button>
-                <button
-                  className={view === "agent" ? "active" : ""}
-                  aria-current={view === "agent" ? "page" : undefined}
-                  onClick={() => setView("agent")}
-                >
-                  <Bot size={18} />
-                  创作助手
-                </button>
-              </nav>
-              <div className="chapter-navigation">
-                <div className="sidebar-heading">
-                  <span>章节目录</span>
-                  <button
-                    className="icon-button"
-                    onClick={() => void createChapter()}
-                    title="添加章节"
-                  >
-                    <Plus size={16} />
-                  </button>
-                </div>
-                <nav className="chapter-list" aria-label="章节目录">
-                  {chapters.map((item) => (
-                    <button
-                      className={`chapter-item ${chapter?.id === item.id ? "active" : ""}`}
-                      aria-current={
-                        chapter?.id === item.id ? "true" : undefined
-                      }
-                      title={item.title}
-                      aria-label={`${item.chapter_number ? `${item.chapter_number}. ` : ""}${item.title}`}
-                      key={item.id}
-                      onClick={() => {
-                        setView("manuscript");
-                        void loadChapter(item);
-                      }}
-                    >
-                      <span className="chapter-number" aria-hidden="true">
-                        {String(item.chapter_number || "—").padStart(2, "0")}
-                      </span>
-                      <span className="chapter-label">{item.title}</span>
-                      {chapter?.id === item.id && (
-                        <i
-                          className={`chapter-dot ${dirty ? "dirty" : ""}`}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  ))}
-                </nav>
-                {!chapters.length && (
-                  <p className="small muted">
-                    添加第一章，开始写作。
-                  </p>
-                )}
               </div>
-            </>
-          )}
-          <footer className="sidebar-footer">
-            <ShieldCheck size={16} />
-            <span>
-              本地保存 · 版本可追溯
-              <small>所有改动由你审核。</small>
-            </span>
-          </footer>
-        </aside>
-        <div id="main-content" className="main-content" tabIndex={-1}>
-          {view === "manuscript" || !novel ? (
+              {chapters.length > 0 && (
+                <label className="chapter-search">
+                  <Search size={15} aria-hidden="true" />
+                  <input aria-label="搜索章节" type="search" placeholder="搜索章节" value={chapterFilter} onChange={(event) => setChapterFilter(event.target.value)} />
+                </label>
+              )}
+              <nav className="chapter-list" aria-label="章节目录">
+                {visibleChapters.map((item) => (
+                  <button
+                    className={`chapter-item ${chapter?.id === item.id ? "active" : ""}`}
+                    aria-current={chapter?.id === item.id ? "true" : undefined}
+                    title={item.title}
+                    aria-label={`${item.chapter_number ? `${item.chapter_number}. ` : ""}${item.title}`}
+                    key={item.id}
+                    onClick={() => void loadChapter(item)}
+                  >
+                    <span className="chapter-number" aria-hidden="true">
+                      {String(item.chapter_number || "—").padStart(2, "0")}
+                    </span>
+                    <span className="chapter-label">{item.title}</span>
+                  </button>
+                ))}
+              </nav>
+              {chapterFilter && !visibleChapters.length && <p className="small muted chapter-search-empty">没有匹配的章节</p>}
+            </section>
+            <nav className="workspace-nav" aria-label="作品工具">
+              <button className={view === "manuscript" ? "active" : ""} aria-current={view === "manuscript" ? "page" : undefined} onClick={() => changeView("manuscript")}>
+                <FileText size={16} /> 书稿
+              </button>
+              <button className={view === "knowledge" ? "active" : ""} aria-current={view === "knowledge" ? "page" : undefined} onClick={() => changeView("knowledge")}>
+                <Library size={16} /> 知识与设定
+              </button>
+              <button className={view === "guide" ? "active" : ""} aria-current={view === "guide" ? "page" : undefined} onClick={() => changeView("guide")}>
+                <Sparkles size={16} /> 构思
+              </button>
+              <button className={view === "agent" ? "active" : ""} aria-current={view === "agent" ? "page" : undefined} onClick={() => changeView("agent")}>
+                <Bot size={16} /> 检查与任务
+              </button>
+            </nav>
+          </aside>
+        )}
+        <div ref={mainContent} id="main-content" className="main-content" tabIndex={-1}>
+          {libraryVisible || !novel ? (
+            <section className="library-content" aria-labelledby="library-title">
+              {loading ? (
+                <div className="empty-state" role="status"><LoaderCircle className="spin" size={22} /> 正在打开作品库…</div>
+              ) : (
+                <>
+                  <header className="library-heading">
+                    <h1 id="library-title">作品库</h1>
+                    {novels.length > 0 && <div className="library-actions">
+                      <button className="secondary" onClick={showImport}><Upload size={16} /> 导入书稿</button>
+                      <button className="primary" onClick={() => showOnboarding()}><Plus size={17} /> 开始写新书</button>
+                    </div>}
+                  </header>
+                  {novels.length === 0 ? (
+                    <div className="library-welcome">
+                      <div className="library-welcome-copy">
+                        <h2>写下第一句</h2>
+                        <p>给新书起个名字，打开第一章。<br />也可以带上已有的书稿，从上次写到的地方继续。</p>
+                        <div className="library-actions">
+                          <button className="primary" onClick={() => showOnboarding()}>开始写新书 <ArrowRight size={18} /></button>
+                          <button className="secondary" onClick={showImport}><Upload size={16} /> 导入书稿</button>
+                        </div>
+                        <button className="text-button" onClick={() => showOnboarding(true)}>先聊聊灵感 <ArrowUpRight size={15} /></button>
+                      </div>
+                      <div className="library-book-art" aria-hidden="true"><span /><span /><span /></div>
+                    </div>
+                  ) : (
+                    <>
+                      <ul className="library-books">
+                        {novels.map((item) => (
+                          <li key={item.id}>
+                            <button className="library-book" onClick={() => openProject(item)}>
+                              <span className="library-book-cover" aria-hidden="true"><BookOpen size={21} strokeWidth={1.4} /></span>
+                              <span className="library-book-copy">
+                                <strong>{item.title}</strong>
+                                {item.premise && <span>{item.premise}</span>}
+                                <span className="library-resume">{item.id === novel?.id ? "继续写作" : "打开书稿"} <ArrowRight size={14} /></span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <button className="text-button library-idea" onClick={() => showOnboarding(true)}>先聊聊新书的灵感 <ArrowUpRight size={15} /></button>
+                    </>
+                  )}
+                  <div className="library-archive">
+                    <ProjectArchive novel={null} onRestored={(created) => {
+                      setNovels((items) => [created, ...items.filter((item) => item.id !== created.id)]);
+                      openProject(created);
+                    }} />
+                  </div>
+                </>
+              )}
+            </section>
+          ) : view === "manuscript" ? (
             <section className="editor-area" aria-label="书稿工作区">
               {loading || selecting ? (
                 <div className="empty-state" role="status">
@@ -1204,6 +1248,7 @@ function Workspace({
                       <span>书稿</span>
                     </div>
                     <div className="editor-view-actions">
+                      {memoryReturn && <button className="subtle-button" type="button" onClick={returnToWriting}>返回写作位置</button>}
                       <button
                         className={`icon-button ${focusMode ? "active" : ""}`}
                         title={
@@ -1214,14 +1259,18 @@ function Workspace({
                       >
                         <Focus size={17} />
                       </button>
-                      <button
-                        className={`icon-button inspector-toggle ${inspectorOpen ? "active" : ""}`}
-                        title="打开故事检查器"
-                        aria-expanded={inspectorOpen}
-                        onClick={() => setInspectorOpen((value) => !value)}
-                      >
-                        <PanelRight size={17} />
-                      </button>
+                      {chapter && <>
+                        <button className="subtle-button" type="button" onClick={() => {
+                          const firstAction = document.querySelector<HTMLElement>(".chapter-tools summary");
+                          firstAction?.scrollIntoView({ block: "center" });
+                          firstAction?.focus({ preventScroll: true });
+                        }}>
+                          <ClipboardList size={16} /> 本章管理
+                        </button>
+                        <button className="subtle-button" type="button" onClick={openHistory}>
+                          <History size={16} /> 版本历史
+                        </button>
+                      </>}
                     </div>
                   </div>
                   <div className="editor-header">
@@ -1232,26 +1281,6 @@ function Workspace({
                           : "尚未创建章节"}
                       </p>
                       <h1 title={chapter?.title}>{chapter?.title || "还没有章节"}</h1>
-                    </div>
-                    <div className="editor-actions">
-                      <span
-                        className={`save-state ${dirty ? "unsaved" : ""}`}
-                        role="status"
-                      >
-                        {saving
-                          ? "正在保存…"
-                          : dirty
-                            ? "有未保存修改"
-                            : notice || versionLabel}
-                      </span>
-                      <button
-                        className="primary"
-                        title="保存（⌘S）"
-                        disabled={!dirty || !chapter || saving || Boolean(comparison)}
-                        onClick={() => void save()}
-                      >
-                        <Save size={15} /> 保存
-                      </button>
                     </div>
                   </div>
                   {chapter && (
@@ -1283,24 +1312,6 @@ function Workspace({
                           {wordCount.toLocaleString()} 字 / 词
                         </span>
                       </div>
-                      <ChapterPlan
-                        key={chapter.id}
-                        novelId={novel.id}
-                        chapter={chapter}
-                        hasBody={Boolean((mode === "markdown" ? markdown : serializeMarkdown(richContent)).trim())}
-                        dirty={dirty}
-                        offline={provider === "mock"}
-                        blocked={saving || busyAI || selecting}
-                        onUpdate={updateChapterDetails}
-                        onReview={() => {
-                          requestAnimationFrame(() => document.getElementById("chapter-review-actions")?.scrollIntoView({ block: "center" }));
-                        }}
-                        onNext={() => {
-                          const next = chapters[chapters.findIndex((item) => item.id === chapter.id) + 1];
-                          if (next) void loadChapter(next);
-                          else void createChapter();
-                        }}
-                      />
                       {comparison && <DraftComparison
                         local={{ mode, markdown, richContent, base: etag, updated: 0 }}
                         latest={comparison}
@@ -1311,7 +1322,11 @@ function Workspace({
                       <div className="manuscript-page">
                         <ManuscriptEditor
                           key={`${chapter.id}:${mode}`}
-                          memoryTarget={memoryTarget?.chapterId === chapter.id ? memoryTarget : undefined}
+                          autoFocus={chapter.id === focusChapter && mode === "rich"}
+                          onLocate={locateMemory}
+                          memoryTarget={memoryTarget?.chapterId === chapter.id
+                            ? { ...memoryTarget, selectionStart: memoryTarget.mode === mode ? memoryTarget.selectionStart : undefined }
+                            : undefined}
                           mode={mode}
                           richContent={richContent}
                           markdown={markdown}
@@ -1332,18 +1347,24 @@ function Workspace({
                           }}
                         />
                       </div>
-                      <footer className="editor-bottomline">
-                        <span>
-                          {mode === "rich"
-                            ? "富文本正文"
-                            : "Markdown 源码"}
-                        </span>
-                        <span>
-                          {dirty
-                            ? draftStored ? "草稿已保存在本机，尚未写入版本历史" : "当前草稿尚未保存"
-                            : "所有修改已保存到本地"}
-                        </span>
-                      </footer>
+                      <ChapterPlan
+                        key={chapter.id}
+                        novelId={novel.id}
+                        chapter={chapter}
+                        hasBody={Boolean((mode === "markdown" ? markdown : serializeMarkdown(richContent)).trim())}
+                        dirty={dirty}
+                        offline={provider === "mock"}
+                        blocked={saving || busyAI || selecting}
+                        onUpdate={updateChapterDetails}
+                        onReview={() => {
+                          requestAnimationFrame(() => document.getElementById("chapter-review-actions")?.scrollIntoView({ block: "center" }));
+                        }}
+                        onNext={() => {
+                          const next = chapters[chapters.findIndex((item) => item.id === chapter.id) + 1];
+                          if (next) void loadChapter(next);
+                          else void createChapter();
+                        }}
+                      />
                     </>
                   )}
                   {!chapter && (
@@ -1358,7 +1379,10 @@ function Workspace({
                       </button>
                     </div>
                   )}
-                  <div className="ai-actions" id="chapter-review-actions">
+                  {chapter && <div className="ai-actions" id="chapter-review-actions">
+                    <button className="subtle-button writing-model" onClick={() => setSettingsOpen(true)}>
+                      <Settings2 size={15} /> {provider === "mock" ? "演示模型" : activeModel || "配置模型"}
+                    </button>
                     <button
                       className="secondary"
                       disabled={busyAI || dirty || saving || !chapter || chapter.status === "completed"}
@@ -1378,7 +1402,7 @@ function Workspace({
                         正在准备审核…
                       </span>
                     )}
-                  </div>
+                  </div>}
                   {chapter?.status === "review" && (
                     <ChapterFinalize
                       key={`${chapter.id}:${chapter.current_version}`}
@@ -1485,35 +1509,11 @@ function Workspace({
                   )}
                 </>
               ) : (
-                <div className="empty-state">
-                  <div className="empty-book">
-                    <BookOpen size={35} strokeWidth={1.2} />
-                  </div>
-                  <p className="eyebrow">开始创作</p>
-                  <h1>创建第一部作品</h1>
-                  <p>
-                    用一个项目收纳书稿、资料与创作记录。
-                  </p>
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      if (canNavigate()) setOnboardingOpen(true);
-                    }}
-                  >
-                    <Plus size={16} /> 新建作品向导
-                  </button>
-                </div>
+                null
               )}
             </section>
           ) : view === "guide" ? (
-            <BookStoryGuide key={novel.id} novelId={novel.id} onLocate={(chapterId, paragraph, source) => {
-              const selected = chapters.find(item => item.id === chapterId);
-              if (!selected || !canNavigate()) return;
-              setMemoryTarget(current => ({ chapterId, paragraph, source, click: (current?.click ?? 0) + 1 }));
-              setView("manuscript");
-              setFocusMode(false);
-              void loadChapterFor(novel, selected);
-            }} premise={novel.premise} chapterId={chapter?.id}
+            <BookStoryGuide key={novel.id} novelId={novel.id} onLocate={locateMemory} premise={novel.premise} chapterId={chapter?.id}
               chapter={chapter && !selecting ? [chapter.title, (mode === "rich" ? serializeMarkdown(richContent) : markdown).slice(-3100)].join("\n") : undefined} />
           ) : view === "knowledge" ? (
             <KnowledgeWorkspace key={novel.id} novelId={novel.id} />
@@ -1525,149 +1525,52 @@ function Workspace({
             />
           )}
         </div>
-        {inspectorOpen && <button className="inspector-backdrop" aria-label="关闭故事检查器遮罩" onClick={() => setInspectorOpen(false)} />}
-        <aside
-          className={`history-panel ${view !== "manuscript" ? "context-panel" : ""}`}
-          aria-label="故事检查器"
-        >
-          <div className="inspector-header">
-            <span className="sidebar-heading">故事检查器</span>
-            <button
-              className="icon-button inspector-close"
-              title="关闭故事检查器"
-              onClick={() => setInspectorOpen(false)}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div
-            className="inspector-tabs"
-            role="tablist"
-            aria-label="检查器分类"
-          >
-            <button
-              role="tab"
-              aria-selected={inspectorTab === "history"}
-              onClick={() => setInspectorTab("history")}
-            >
-              <History size={14} />
-              版本历史
-            </button>
-            <button
-              role="tab"
-              aria-selected={inspectorTab === "assistant"}
-              onClick={() => setInspectorTab("assistant")}
-            >
-              <Sparkles size={14} />
-              写作助手
-            </button>
-          </div>
-          {inspectorTab === "history" ? (
-            <>
-              <div className="sidebar-heading history-title">
-                <span>版本历史</span>
-                <span>{versions.length}</span>
-              </div>
-              <p className="inspector-description">
-                恢复历史会创建新版本，当前内容始终可追溯。
-              </p>
-              {versions.length === 0 && (
-                <p className="muted small">
-                  章节版本会显示在这里。
-                </p>
-              )}
-              {versions.map((version) => (
-                <div
-                  className={`version-row ${version.version_number === chapter?.current_version ? "current" : ""}`}
-                  key={version.id}
-                >
-                  <div className="version-timeline-dot" />
-                  <div>
-                    <strong>
-                      版本 {version.version_number}
-                      {version.version_number === chapter?.current_version && (
-                        <span className="current-label">当前</span>
-                      )}
-                    </strong>
-                    <small>
-                      {new Date(version.created_at).toLocaleString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </small>
-                    <small>
-                      {version.content_format === "tiptap"
-                        ? "富文本"
-                        : "Markdown"}
-                    </small>
-                  </div>
-                  <button
-                    className="icon-button"
-                    title={`恢复版本 ${version.version_number}`}
-                    aria-label={`恢复版本 ${version.version_number}`}
-                    disabled={
-                      !chapter ||
-                      dirty ||
-                      saving ||
-                      version.version_number === chapter.current_version
-                    }
-                    onClick={() => void restore(version)}
-                  >
-                    <RotateCcw size={15} />
-                  </button>
-                </div>
-              ))}
-            </>
-          ) : (
-            <div className="assistant-intro">
-              <div className="assistant-mark">
-                <Sparkles size={22} strokeWidth={1.5} />
-              </div>
-              <h2>
-                创作助手
-                <br />
-                由你把关。
-              </h2>
-              <p>
-                生成续写预览，或分析已保存版本。审核之后再决定是否采纳。
-              </p>
-              <div className="inspector-note">
-                <ShieldCheck size={16} />
-                <span>
-                  建议与正文分开保存，批准后才应用。
-                </span>
-              </div>
-              <button
-                className="secondary wide"
-                disabled={!novel}
-                onClick={() => {
-                  setView("agent");
-                  setInspectorOpen(false);
-                }}
-              >
-                <Bot size={16} /> 进入创作助手 <ArrowUpRight size={14} />
-              </button>
-              <button
-                className="text-button"
-                onClick={() => setSettingsOpen(true)}
-              >
-                配置模型与工具
-              </button>
-            </div>
-          )}
-          <div className="inspector-note bottom">
-            <ShieldCheck size={16} />
-            <span>
-              {dirty
-                ? "请先保存草稿，再恢复历史版本。"
-                : "正文始终由作者控制。"}
-            </span>
-          </div>
-        </aside>
       </div>
-      {error && (
+      <dialog
+        ref={historyDialog}
+        className="history-dialog"
+        aria-labelledby="history-title"
+        onClose={() => setHistoryOpen(false)}
+      >
+        <header className="dialog-header">
+          <div><h2 id="history-title">版本历史</h2><p className="small muted">{chapter?.title}</p></div>
+          <button className="icon-button" type="button" title="关闭版本历史" onClick={() => setHistoryOpen(false)}><X size={18} /></button>
+        </header>
+        {historyOpen && (
+          <div className="history-content">
+            {error && <p className="error history-error" role="alert">{error}</p>}
+            <nav aria-label="保存的版本" className="history-list">
+              {versions.map((version) => (
+                <button key={version.id} type="button" className="history-entry" aria-pressed={version.id === selectedVersion?.id} onClick={() => setPreviewVersion(version.id)}>
+                  <strong>版本 {version.version_number}{version.id === currentVersion?.id && <span>当前</span>}</strong>
+                  <time dateTime={version.created_at}>{new Date(version.created_at).toLocaleString("zh-CN", {
+                    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+                  })}</time>
+                </button>
+              ))}
+            </nav>
+            <div className="history-preview">
+              {selectedVersion ? (
+                <>
+                  <div className="history-comparison">
+                    <VersionPreview version={selectedVersion} current={selectedVersion.id === currentVersion?.id} />
+                    {currentVersion && selectedVersion.id !== currentVersion.id && <VersionPreview version={currentVersion} current />}
+                  </div>
+                  {selectedVersion.id !== currentVersion?.id && (
+                    <div className="history-restore">
+                      <p className="small muted">{dirty ? "请先把当前草稿存为版本。" : "恢复会创建一个新版本，现有记录仍可查看。"}</p>
+                      <button className="primary" disabled={dirty || saving || !chapter} onClick={() => void restore(selectedVersion)}>
+                        <RotateCcw size={15} /> 恢复为新版本
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : <p className="muted">本章还没有可查看的版本。</p>}
+            </div>
+          </div>
+        )}
+      </dialog>
+      {error && !historyOpen && (
         <div className="error toast" role="alert">
           <span>{error}</span>
           <button
@@ -1685,17 +1588,16 @@ function Workspace({
       <ProjectOnboarding
         open={onboardingOpen}
         startInGuide={startInGuide}
-        initialTitle={newTitle}
         onClose={closeOnboarding}
         onCreated={(created) => {
-          setNewTitle("");
+          setLibraryOpen(false);
           setNovels((items) => [
             created,
             ...items.filter((item) => item.id !== created.id),
           ]);
           setView("manuscript");
           setFocusMode(false);
-          void loadProject(created);
+          void loadProject(created, false, true);
         }}
       />
     </main>

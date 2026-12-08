@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { ChevronRight, ListChecks, PenLine } from "lucide-react";
 import { api, csrfHeaders } from "../api";
+import "./writing.css";
 
 type Direction = {
   title: string;
@@ -93,58 +95,86 @@ export function ChapterPlan({ novelId, chapter, hasBody, dirty, offline, blocked
     finally { setBusy(false); }
   }
 
-  return <details className="review-panel" open={!hasBody && !confirmed || undefined}>
-    <summary><strong>本章计划</strong> · {chapter.status === "completed" ? "已定稿" : chapter.status === "review" ? "待审阅" : confirmed ? "已有场景计划" : "待规划"}</summary>
-    <p>确定本章怎么推进故事，再开始写正文。可以选一个方向，或者把几个方向合在一起。</p>
-    <label>自己的方向或追问
-      <textarea rows={2} maxLength={3000} value={choiceText} onChange={(event) => setChoiceText(event.target.value)} />
-    </label>
-    <div className="review-actions">
-      {!offline && <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
-        const { data } = await api<{ choices: Direction[] }>(`${path}/chapters/${chapter.id}/plan-options`, {
-          method: "POST", headers: csrfHeaders(), body: JSON.stringify({ direction: choiceText || plan.slice(0, 3000) }),
-        });
-        setChoices(data.choices);
-      })}>{choiceText || choices.length ? "按我的方向再构思" : "根据前文给我几个走向"}</button>}
-      <button type="button" className="text-button" disabled={busy} onClick={() => setChoices(localIdeas)}>看本地构思卡</button>
-    </div>
-    {choices.map((idea) => <div className="review-panel" key={idea.title}>
-      <strong>{idea.title}</strong>
-      <p>{idea.purpose}</p><p>{idea.conflict}</p>
-      <p>推进：{idea.thread}</p><p>后续：{idea.hook}</p>
-      <button type="button" className="secondary" onClick={() => setPlan(describe(idea))}>选这个方向</button>
-      <button type="button" className="text-button" onClick={() => setPlan((current) =>
-        [current, describe(idea)].filter(Boolean).join("\n\n").slice(0, 12000))}>合并到我的计划</button>
-    </div>)}
-    <label>可编辑的场景计划
-      <textarea rows={6} maxLength={12000} value={plan} onChange={(event) => setPlan(event.target.value)}
-        placeholder="写下主角想做什么、谁阻止了他、事情如何改变、本章要推进哪条线。" />
-    </label>
-    <button type="button" className="primary" disabled={busy || blocked || dirty || !plan.trim() || plan === confirmed}
-      onClick={() => void run(async () => {
-        await onUpdate({ plan: plan.trim(), ...(chapter.status === "planned" ? { status: "draft" } : {}) });
-        setConfirmed(plan.trim());
-      })}>确认场景计划</button>
-    {dirty && <p className="small muted">保存正文后，可以确认场景计划或进入审稿。</p>}
-    <details>
-      <summary>章节标题与顺序</summary>
-      <label>标题<input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} /></label>
-      <label>章号<input type="number" value={number} min={1} max={2147483647} onChange={(event) => setNumber(event.target.value)} /></label>
-      <button type="button" className="secondary" disabled={busy || blocked || dirty || !title.trim() ||
-        (number !== "" && (!Number.isSafeInteger(Number(number)) || Number(number) < 1 || Number(number) > 2147483647))}
-        onClick={() => void run(() => onUpdate({ title: title.trim(), ...(number ? { chapter_number: Number(number) } : {}) }))}>保存标题与章号</button>
+  return <section className="chapter-tools" aria-label="本章管理">
+    <details className="writing-disclosure">
+      <summary>
+        <ListChecks size={17} aria-hidden="true" />
+        <span>{confirmed ? "查看本章计划" : "规划本章"}</span>
+        <ChevronRight className="writing-chevron" size={15} aria-hidden="true" />
+      </summary>
+      <div className="writing-disclosure-content">
+        <label className="writing-field">场景计划
+          <textarea rows={5} maxLength={12000} value={plan} onChange={(event) => setPlan(event.target.value)}
+            placeholder="这场戏里，谁想做什么？遇到的阻碍会改变什么？" />
+        </label>
+        <div className="review-actions">
+          <button type="button" className="primary"
+            disabled={busy || blocked || dirty || !plan.trim() || plan.trim() === confirmed}
+            onClick={() => void run(async () => {
+              await onUpdate({ plan: plan.trim(), ...(chapter.status === "planned" ? { status: "draft" } : {}) });
+              setConfirmed(plan.trim());
+            })}>保存计划</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => setChoices(localIdeas)}>查看构思卡</button>
+        </div>
+        {!offline && <details className="writing-subsection">
+          <summary>请助手构思几个方向</summary>
+          <label className="writing-field">想探索的方向
+            <textarea rows={2} maxLength={3000} value={choiceText} onChange={(event) => setChoiceText(event.target.value)} />
+          </label>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void run(async () => {
+            const { data } = await api<{ choices: Direction[] }>(`${path}/chapters/${chapter.id}/plan-options`, {
+              method: "POST", headers: csrfHeaders(), body: JSON.stringify({ direction: choiceText || plan.slice(0, 3000) }),
+            });
+            setChoices(data.choices);
+          })}>{choiceText || choices.length ? "按这个方向构思" : "根据前文构思"}</button>
+        </details>}
+        {choices.map((idea) => <article className="writing-idea" key={idea.title}>
+          <h3>{idea.title}</h3>
+          <p>{idea.purpose}</p>
+          <p>{idea.conflict}</p>
+          <dl><dt>推进</dt><dd>{idea.thread}</dd><dt>后续</dt><dd>{idea.hook}</dd></dl>
+          <div className="review-actions">
+            <button type="button" className="secondary" onClick={() => setPlan(describe(idea))}>采用这个方向</button>
+            <button type="button" className="text-button" onClick={() => setPlan((current) =>
+              [current, describe(idea)].filter(Boolean).join("\n\n").slice(0, 12000))}>加入我的计划</button>
+          </div>
+        </article>)}
+      </div>
     </details>
-    <div className="review-actions">
+    <details className="writing-disclosure">
+      <summary>
+        <PenLine size={17} aria-hidden="true" />
+        <span>章节标题与顺序</span>
+        <ChevronRight className="writing-chevron" size={15} aria-hidden="true" />
+      </summary>
+      <div className="writing-disclosure-content">
+        <div className="chapter-detail-fields">
+          <label className="writing-field">标题
+            <input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <label className="writing-field">章号
+            <input type="number" value={number} min={1} max={2147483647} onChange={(event) => setNumber(event.target.value)} />
+          </label>
+        </div>
+        <button type="button" className="secondary" disabled={busy || blocked || dirty || !title.trim() ||
+          (number !== "" && (!Number.isSafeInteger(Number(number)) || Number(number) < 1 || Number(number) > 2147483647))}
+          onClick={() => void run(() => onUpdate({ title: title.trim(), ...(number ? { chapter_number: Number(number) } : {}) }))}>
+          保存标题与章号
+        </button>
+      </div>
+    </details>
+    {(hasBody || chapter.status === "completed") && <div className="review-actions chapter-review-actions">
       {chapter.status === "completed" ? <>
         <button type="button" className="secondary" disabled={busy || blocked || dirty} onClick={() => void run(() => onUpdate({ status: "draft" }))}>重开修改</button>
         <button type="button" className="primary" disabled={busy || blocked || dirty} onClick={onNext}>继续下一章</button>
-      </> : <button type="button" className="secondary" disabled={busy || blocked || dirty || !hasBody}
+      </> : <button type="button" className="secondary" disabled={busy || blocked || dirty}
         onClick={() => void run(async () => {
           if (chapter.status !== "review") await onUpdate({ status: "review" });
           onReview();
-        })}>开始审稿与定稿</button>}
-    </div>
-    {busy && <p role="status">正在处理本章计划…</p>}
+        })}>{chapter.status === "review" ? "继续审稿" : "开始审稿"}</button>}
+      {dirty && <span className="small muted">存为版本后即可审稿</span>}
+    </div>}
+    {busy && <p className="small muted" role="status">正在更新本章…</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}
-  </details>;
+  </section>;
 }

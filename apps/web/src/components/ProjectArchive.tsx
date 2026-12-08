@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Archive, MoreHorizontal } from "lucide-react";
 import { api, csrfHeaders, download } from "../api";
 import { serializeMarkdown } from "../markdown";
 
@@ -84,20 +85,28 @@ export function ProjectArchive({
   }
 
   return (
-    <details>
-      <summary>作品导出与恢复</summary>
-      <button type="button" disabled={!novel || busy} onClick={() => void exportBook("md")}>导出整书 Markdown</button>
-      <button type="button" disabled={!novel || busy} onClick={() => void exportBook("txt")}>导出整书 TXT</button>
-      <button type="button" disabled={!novel || busy} onClick={() => void exportBook("zip")}>备份工程 ZIP</button>
-      <label>
-        从工程 ZIP 恢复副本
-        <input type="file" accept=".zip,application/zip" disabled={busy} onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) void restore(file);
-        }} />
-      </label>
-      <p role="status">{busy ? "正在处理…" : status}</p>
+    <details className="workspace-menu project-archive">
+      {novel ? (
+        <summary className="icon-button" aria-label="作品菜单"><MoreHorizontal size={18} /></summary>
+      ) : (
+        <summary className="subtle-button"><Archive size={15} /> 恢复工程备份</summary>
+      )}
+      <div className="workspace-popover">
+        {novel && <>
+          <button type="button" disabled={busy} onClick={() => void exportBook("md")}>导出整书 Markdown</button>
+          <button type="button" disabled={busy} onClick={() => void exportBook("txt")}>导出整书 TXT</button>
+          <button type="button" disabled={busy} onClick={() => void exportBook("zip")}>备份工程 ZIP</button>
+        </>}
+        <label>
+          从工程 ZIP 恢复副本
+          <input type="file" accept=".zip,application/zip" disabled={busy} onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void restore(file);
+          }} />
+        </label>
+        {(busy || status) && <p role="status">{busy ? "正在处理…" : status}</p>}
+      </div>
     </details>
   );
 }

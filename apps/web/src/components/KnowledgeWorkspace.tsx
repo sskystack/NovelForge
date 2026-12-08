@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import { Check, Library, Plus, Search, X } from "lucide-react";
 import { api, csrfHeaders } from "../api";
 import type { Source } from "./AgentWorkspace";
+import { sourceTypeLabel } from "./sourceTypes";
+import "./workspace-panels.css";
 type KnowledgeDocument = {
   id: string;
   title: string;
@@ -12,15 +14,29 @@ type KnowledgeDocument = {
   error_message?: string | null;
 };
 
+const documentGroups = [
+  { visibility: "approved", title: "已确认可检索" },
+  { visibility: "draft", title: "待核实" },
+  { visibility: "private", title: "私有资料" },
+];
+
+const documentStatus: Record<string, string> = {
+  ready: "可用",
+  pending: "等待索引",
+  indexing: "索引中",
+  failed: "索引失败",
+};
+
 export function KnowledgeWorkspace({ novelId }: { novelId: string }) {
   const [query, setQuery] = useState("");
   const [includeDrafts, setIncludeDrafts] = useState(false);
   const [sources, setSources] = useState<Source[]>([]);
   const [selectedSource, setSelectedSource] = useState<Source | null>(null);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState<{ query: string; includeDrafts: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
+  const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -39,7 +55,7 @@ export function KnowledgeWorkspace({ novelId }: { novelId: string }) {
           ? error.message
           : "无法加载资料列表。",
       ),
-    );
+    ).finally(() => setLoading(false));
   }, [loadDocuments]);
   const ingest = async (event: FormEvent) => {
     event.preventDefault();
@@ -104,7 +120,7 @@ export function KnowledgeWorkspace({ novelId }: { novelId: string }) {
       );
       setSources(data.results);
       setSelectedSource(data.results[0] || null);
-      setSearched(true);
+      setSearched({ query: query.trim(), includeDrafts });
     } catch (error) {
       setError(
         error instanceof Error
@@ -115,38 +131,54 @@ export function KnowledgeWorkspace({ novelId }: { novelId: string }) {
       setBusy(false);
     }
   };
+  const firstSource = !loading && documents.length === 0;
+  const sourceStatus = (source: Source) =>
+    documentGroups.find(
+      (group) => group.visibility === documents.find((document) => document.id === source.document_id)?.visibility,
+    )?.title;
+
   return (
-    <section className="tool-workspace" aria-labelledby="knowledge-title">
+    <section className="tool-workspace knowledge-workspace" aria-labelledby="knowledge-title">
       <header className="section-header">
         <div>
-          <p className="eyebrow">故事资料</p>
           <h1 id="knowledge-title">知识与设定</h1>
-          <p className="muted">
-            检索已保存资料，核对每一条来源。
-          </p>
+          <p className="muted">查人物、地点与事件，回看每条设定的来源。</p>
         </div>
-        <button
-          className="secondary"
-          onClick={() => setAdding((value) => !value)}
-        >
-          {adding ? <X size={15} /> : <Plus size={15} />}
-          {adding ? "收起资料表单" : "添加资料"}
-        </button>
+        {!firstSource && !adding && (
+          <button className="primary" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden="true" /> 添加资料
+          </button>
+        )}
       </header>
+      {firstSource && !adding && !searched && (
+        <section className="knowledge-start" aria-labelledby="knowledge-start-title">
+          <span className="knowledge-start-icon"><Library size={23} aria-hidden="true" /></span>
+          <div>
+            <h2 id="knowledge-start-title">把容易忘的设定放在这里</h2>
+            <p>从一条人物笔记、一份时间线，或一段场景参考开始。</p>
+          </div>
+          <button className="primary" onClick={() => setAdding(true)}>
+            <Plus size={16} aria-hidden="true" /> 添加第一份资料
+          </button>
+        </section>
+      )}
       {adding && (
         <form className="material-form settings-form" onSubmit={ingest}>
-          <h2>添加故事资料</h2>
-          <p className="small muted">
-            索引会使用已配置的嵌入服务，请仅提交允许该服务处理的资料。
-          </p>
+          <div className="material-form-header">
+            <h2>添加故事资料</h2>
+            <button className="icon-button" type="button" aria-label="关闭资料表单" disabled={busy} onClick={() => setAdding(false)}>
+              <X size={17} aria-hidden="true" />
+            </button>
+          </div>
           <label>
             资料标题
             <input
+              autoFocus
               required
               maxLength={500}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="人物笔记、场景参考或世界观细节"
+              placeholder="例如：阿岚的人物笔记"
             />
           </label>
           <label>
@@ -160,127 +192,122 @@ export function KnowledgeWorkspace({ novelId }: { novelId: string }) {
             />
           </label>
           <label>
-            可见范围
-            <select
-              value={visibility}
-              onChange={(event) => setVisibility(event.target.value)}
-            >
-              <option value="draft">草稿 · 仅显式包含时检索</option>
-              <option value="approved">
-                已批准 · 可用于故事检索
-              </option>
-              <option value="private">私有 · 不参与检索</option>
+            检索范围
+            <select value={visibility} onChange={(event) => setVisibility(event.target.value)}>
+              <option value="draft">待核实 · 搜索时可选择包含</option>
+              <option value="approved">已确认 · 默认参与搜索</option>
+              <option value="private">私有 · 不参与搜索</option>
             </select>
           </label>
-          <button
-            className="primary"
-            disabled={busy || !title.trim() || !content.trim()}
-          >
-            <Check size={15} />
-            {busy ? "正在索引…" : "保存并索引"}
+          <p className="field-hint">建立索引时，资料可能会交给已配置的嵌入服务处理。</p>
+          <button className="primary" disabled={busy || !title.trim() || !content.trim()}>
+            <Check size={15} aria-hidden="true" />
+            {busy ? "正在建立索引…" : "保存资料"}
           </button>
         </form>
       )}
-      {notice && (
-        <p className="success-notice" role="status">
-          <Check size={15} />
-          {notice}
-        </p>
-      )}
+      {notice && <p className="success-notice" role="status"><Check size={15} aria-hidden="true" />{notice}</p>}
       <form className="knowledge-search" onSubmit={search}>
-        <label htmlFor="knowledge-query" className="field-label">
-          检索故事资料
-        </label>
+        <label htmlFor="knowledge-query" className="field-label">检索故事资料</label>
         <div className="search-input">
-          <Search size={18} />
+          <Search size={17} aria-hidden="true" />
           <input
             id="knowledge-query"
-            placeholder="搜索人物、地点、事件或细节…"
+            type="search"
+            placeholder="输入人物、地点或事件"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             required
             maxLength={2000}
           />
-          <button className="primary" disabled={busy || !query.trim()}>
+          <button className="secondary" disabled={busy || !query.trim()}>
             {busy ? "正在检索…" : "搜索"}
           </button>
         </div>
         <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={includeDrafts}
-            onChange={(event) => setIncludeDrafts(event.target.checked)}
-          />{" "}
-          包含草稿资料
+          <input type="checkbox" checked={includeDrafts} onChange={(event) => setIncludeDrafts(event.target.checked)} />
+          包含待核实的资料
         </label>
       </form>
-      {error && (
-        <p className="inline-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p className="inline-error" role="alert">{error}</p>}
       {searched && (
-        <p className="muted small" role="status">
-          {sources.length} 条来源 ·{" "}
-          {includeDrafts
-            ? "已批准与草稿资料"
-            : "仅已批准资料"}
+        <p className="muted small search-count" role="status">
+          “{searched.query}” · {sources.length} 条结果 · {searched.includeDrafts ? "含待核实资料" : "仅已确认资料"}
         </p>
       )}
-      {sources.length ? (
+      {sources.length > 0 && (
         <div className="knowledge-results">
           <div className="result-list" aria-label="检索结果">
-            {sources.map((source, index) => <button key={source.chunk_id || index} className={`result-card ${selectedSource === source ? "active" : ""}`} onClick={() => setSelectedSource(source)} aria-pressed={selectedSource === source}>
-              <strong>{source.title || "故事来源"}</strong>
-              <small>{source.source_type?.replaceAll("_", " ")} · 修订 {source.source_revision ?? "—"}</small>
-              <p>{source.content}</p>
-            </button>)}
+            {sources.map((source, index) => (
+              <button
+                key={source.chunk_id || index}
+                className={`result-card ${selectedSource === source ? "active" : ""}`}
+                onClick={() => setSelectedSource(source)}
+                aria-pressed={selectedSource === source}
+              >
+                <strong>{source.title || "故事来源"}</strong>
+                <p>{source.content || "暂无摘要"}</p>
+                <small>
+                  {sourceTypeLabel(source.source_type)}{source.source_revision != null && ` · 修订 ${source.source_revision}`}
+                  {sourceStatus(source) && ` · ${sourceStatus(source)}`}
+                </small>
+              </button>
+            ))}
           </div>
-          {selectedSource && <aside className="source-detail" aria-label="来源详情">
-            <h2>来源详情</h2><h3>{selectedSource.title || "故事来源"}</h3>
-            <span className="badge">修订 {selectedSource.source_revision ?? "—"}</span>
-            <p>{selectedSource.content || "未返回来源摘要。"}</p>
-            <small className="source-id">来源 {selectedSource.source_id || selectedSource.document_id || selectedSource.chunk_id || "无来源标识"}</small>
-          </aside>}
-        </div>
-      ) : (
-        <div className="panel-empty">
-          <Library size={34} strokeWidth={1.3} />
-          <h2>
-            {searched ? "没有找到匹配资料" : "让每个细节有据可查"}
-          </h2>
-          <p>
-            {searched
-              ? "换个关键词，或先添加资料。已保存的故事资料完成索引后即可检索。"
-              : "查找下一场景所需的已知事实。结果保留来源和修订，便于核对。"}
-          </p>
+          {selectedSource && (
+            <aside className="source-detail" aria-label="来源详情">
+              <h2>来源详情</h2>
+              <h3>{selectedSource.title || "故事来源"}</h3>
+              <div className="source-meta">
+                <span className="badge">{sourceTypeLabel(selectedSource.source_type)}</span>
+                {selectedSource.source_revision != null && <span className="badge">修订 {selectedSource.source_revision}</span>}
+                {sourceStatus(selectedSource) && <span className="badge">{sourceStatus(selectedSource)}</span>}
+              </div>
+              <p>{selectedSource.content || "暂无来源摘要。"}</p>
+              {(selectedSource.source_id || selectedSource.document_id || selectedSource.chunk_id) && (
+                <details className="workspace-disclosure">
+                  <summary>来源标识</summary>
+                  <small className="source-id">{selectedSource.source_id || selectedSource.document_id || selectedSource.chunk_id}</small>
+                </details>
+              )}
+            </aside>
+          )}
         </div>
       )}
-      <section className="indexed-material">
-        <h2>
-          已索引资料 <span>{documents.length}</span>
-        </h2>
-        {documents.length ? (
-          documents.map((document) => (
-            <article className="material-row" key={document.id}>
-              <div>
-                <strong>{document.title}</strong>
-                <small>
-                  修订 {document.source_revision} · {document.visibility}
-                </small>
-                {document.error_message && (
-                  <p className="error">{document.error_message}</p>
-                )}
-              </div>
-              <span className="badge">{document.status}</span>
-            </article>
-          ))
-        ) : (
-          <p className="muted small">
-            还没有索引资料。添加一份故事参考即可开始。
-          </p>
-        )}
-      </section>
+      {searched && sources.length === 0 && (
+        <div className="knowledge-empty-result">
+          <h2>没有找到匹配资料</h2>
+          <p>试试更短的关键词，或包含待核实的资料。</p>
+          {firstSource && !adding && <button className="secondary" onClick={() => setAdding(true)}>添加第一份资料</button>}
+        </div>
+      )}
+      {loading && <p className="muted small" role="status">正在读取资料…</p>}
+      {documents.length > 0 && (
+        <section className="indexed-material" aria-labelledby="library-materials">
+          <h2 id="library-materials">已保存资料 <span>{documents.length} 份</span></h2>
+          {documentGroups.map((group) => {
+            const items = documents.filter((document) => document.visibility === group.visibility);
+            if (!items.length) return null;
+            return (
+              <section className="material-group" key={group.visibility}>
+                <h3>{group.title} <span>{items.length}</span></h3>
+                {items.map((document) => (
+                  <article className="material-row" key={document.id}>
+                    <div>
+                      <strong>{document.title}</strong>
+                      <small>修订 {document.source_revision}</small>
+                      {document.error_message && <p className="error">{document.error_message}</p>}
+                    </div>
+                    <span className={`badge ${document.status === "failed" ? "warning" : ""}`}>
+                      {documentStatus[document.status] || document.status}
+                    </span>
+                  </article>
+                ))}
+              </section>
+            );
+          })}
+        </section>
+      )}
     </section>
   );
 }

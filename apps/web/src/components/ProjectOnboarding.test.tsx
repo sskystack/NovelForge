@@ -33,16 +33,18 @@ afterEach(() => {
   document.cookie = "novelforge_csrf=; max-age=0";
 });
 
-function begin() {
-  fireEvent.change(screen.getByLabelText("作品名称"), {
+function enterTitle() {
+  fireEvent.change(screen.getByLabelText("书名"), {
     target: { value: "The Keeper" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
 }
 
-function review() {
-  begin();
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+function toggleSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "更多作品设置" }));
+}
+
+function startWriting() {
+  fireEvent.click(screen.getByRole("button", { name: "开始写作" }));
 }
 
 describe("Project onboarding", () => {
@@ -61,25 +63,21 @@ describe("Project onboarding", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("preserves inputs when moving back and blocks blank titles", () => {
+  it("requires only a title and preserves optional inputs between toggles", () => {
     render(<ProjectOnboarding open onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(
-      (screen.getByRole("button", { name: "下一步" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-    begin();
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: "开始写作" });
+    expect(submit.disabled).toBe(true);
+    expect(screen.queryByLabelText(/首章目标/)).toBeNull();
+    enterTitle();
+    expect(submit.disabled).toBe(false);
+    toggleSettings();
     fireEvent.change(screen.getByLabelText(/首章目标/), {
       target: { value: "Find the letter" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
-    expect(
-      (screen.getByLabelText("作品名称") as HTMLInputElement).value,
-    ).toBe("The Keeper");
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
-    expect(
-      (screen.getByLabelText(/首章目标/) as HTMLTextAreaElement)
-        .value,
-    ).toBe("Find the letter");
+    toggleSettings();
+    expect(screen.getByLabelText<HTMLInputElement>("书名").value).toBe("The Keeper");
+    toggleSettings();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/首章目标/).value).toBe("Find the letter");
   });
 
   it("saves the premise, language and genres, then creates an empty draft without an AI call", async () => {
@@ -94,7 +92,8 @@ describe("Project onboarding", () => {
     const created = vi.fn();
     const close = vi.fn();
     render(<ProjectOnboarding open onClose={close} onCreated={created} />);
-    fireEvent.change(screen.getByLabelText(/一句话构思/), {
+    toggleSettings();
+    fireEvent.change(screen.getByLabelText(/故事构思/), {
       target: { value: novel.premise },
     });
     fireEvent.change(screen.getByLabelText(/题材/), {
@@ -103,15 +102,14 @@ describe("Project onboarding", () => {
     fireEvent.change(screen.getByLabelText("写作语言"), {
       target: { value: "en" },
     });
-    begin();
+    enterTitle();
     fireEvent.change(screen.getByLabelText("第一章标题"), {
       target: { value: "The letter" },
     });
     fireEvent.change(screen.getByLabelText(/首章目标/), {
       target: { value: "Find the letter" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
-    fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
+    startWriting();
     await waitFor(() => expect(created).toHaveBeenCalledWith(novel, chapter));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -152,13 +150,9 @@ describe("Project onboarding", () => {
       .mockResolvedValue(json(novel, 201));
     const created = vi.fn();
     render(<ProjectOnboarding open onClose={vi.fn()} onCreated={created} />);
-    begin();
-    fireEvent.click(
-      screen.getByRole("button", { name: "暂时跳过第一章" }),
-    );
-    expect(
-      screen.getByText("仅创建项目，之后再添加章节"),
-    ).toBeTruthy();
+    enterTitle();
+    toggleSettings();
+    fireEvent.click(screen.getByRole("checkbox", { name: "同时创建第一章" }));
     fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
     await waitFor(() => expect(created).toHaveBeenCalledWith(novel, undefined));
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -175,22 +169,24 @@ describe("Project onboarding", () => {
       );
     const created = vi.fn();
     render(<ProjectOnboarding open onClose={vi.fn()} onCreated={created} />);
-    review();
-    fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
+    enterTitle();
+    startWriting();
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Storage unavailable",
     );
     expect(created).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
-    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
-    expect(
-      (screen.getByLabelText("作品名称") as HTMLInputElement).value,
-    ).toBe("The Keeper");
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
-    fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
+    expect(screen.getByLabelText<HTMLInputElement>("书名").value).toBe("The Keeper");
+    startWriting();
     await waitFor(() => expect(created).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/v1/novels/new-novel/chapters",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ title: "第一章", chapter_number: 1, status: "draft" }),
+      }),
+    );
   });
 
   it("retries only the chapter after a partial failure, never creating a duplicate project", async () => {
@@ -205,8 +201,8 @@ describe("Project onboarding", () => {
       });
     const created = vi.fn();
     render(<ProjectOnboarding open onClose={vi.fn()} onCreated={created} />);
-    review();
-    fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
+    enterTitle();
+    startWriting();
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Chapter unavailable",
     );
@@ -224,7 +220,7 @@ describe("Project onboarding", () => {
     expect(chapterCalls).toBe(2);
   });
 
-  it.each(["先进入作品", "关闭新建向导", "Escape"])(
+  it.each(["先进入作品", "关闭新建作品", "Escape"])(
     "returns the saved project through %s after a chapter failure",
     async (action) => {
       const fetchMock = vi
@@ -237,8 +233,8 @@ describe("Project onboarding", () => {
       const created = vi.fn();
       const close = vi.fn();
       render(<ProjectOnboarding open onClose={close} onCreated={created} />);
-      review();
-      fireEvent.click(screen.getByRole("button", { name: "创建作品" }));
+      enterTitle();
+      startWriting();
       await screen.findByRole("alert");
       if (action === "Escape") fireEvent.keyDown(document, { key: "Escape" });
       else fireEvent.click(screen.getByRole("button", { name: action }));
@@ -259,10 +255,9 @@ describe("Project onboarding", () => {
     const close = vi.fn();
     const created = vi.fn();
     render(<ProjectOnboarding open onClose={close} onCreated={created} />);
-    begin();
-    fireEvent.click(
-      screen.getByRole("button", { name: "暂时跳过第一章" }),
-    );
+    enterTitle();
+    toggleSettings();
+    fireEvent.click(screen.getByRole("checkbox", { name: "同时创建第一章" }));
     const create = screen.getByRole("button", { name: "创建作品" });
     fireEvent.click(create);
     fireEvent.click(create);
@@ -272,7 +267,7 @@ describe("Project onboarding", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: "关闭新建向导",
+          name: "关闭新建作品",
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
@@ -288,10 +283,11 @@ describe("Project onboarding", () => {
     const { unmount } = render(
       <ProjectOnboarding open onClose={close} onCreated={vi.fn()} />,
     );
-    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+    expect(document.activeElement).toBe(screen.getByLabelText("书名"));
+    screen.getByRole("button", { name: "取消" }).focus();
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "关闭新建向导" }),
+      screen.getByRole("button", { name: "关闭新建作品" }),
     );
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(

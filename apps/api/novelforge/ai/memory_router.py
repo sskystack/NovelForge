@@ -55,7 +55,9 @@ def at(
     _csrf: None = Depends(require_csrf),
 ):
     memory = BookMemory(db, get_novel(db, user, novel_id))
-    return memory.packet(get_chapter(db, user, novel_id, chapter_id), payload)
+    return memory.packet(
+        get_chapter(db, user, novel_id, chapter_id), payload, include_locations=True
+    )
 
 
 class Anchor(BaseModel):

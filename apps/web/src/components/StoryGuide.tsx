@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { api, csrfHeaders } from "../api";
 
 import { MemoryFiles } from "./ParagraphMemory";
+import "./workspace-panels.css";
 
 const topics = {
   seed: ["最初的念头", "有没有一个画面、人物或一句话，让你愿意多看一眼？", "关门前的电影院，有人替一个空座买了票。", "她给去世的爸爸发语音，今天第一次收到回复。"],
@@ -124,32 +126,93 @@ export function StoryGuidePanel({ guide, save, premise, chapter, novelId, chapte
     setPrompt({ question: note.question, choices: [] }); setSource("回看笔记");
   }
 
-  return <section className="story-guide settings-form" aria-label="陪我理故事" aria-busy={busy}>
-    <header><h2>陪我理故事</h2><p className="muted small">{finish ? "从一个画面聊起，书名和结局都可以晚点再想。" : "接着这本书的思路，聊开头、整本书，或者下一章。"}</p></header>
-    {guide.notes.length > 0 && <details className="guide-notes"><summary>我的思路笔记（{guide.notes.length}）</summary>
-      <ol>{guide.notes.map((note, i) => <li key={i}><strong>{topics[note.topic][0]}</strong>
-        <small>{note.origin === "author" ? "自己的话" : "选中的方向"}{note.review && " · 待核对"}</small>
-        <p>{note.answer}</p><button className="text-button" type="button" disabled={busy || Boolean(draft.trim()) || edit !== null} onClick={() => revisit(i)}>回看并修改</button>
-      </li>)}</ol></details>}
-    <fieldset disabled={busy} className="guide-controls">
-      <label>想聊什么<select value={topic} disabled={Boolean(draft.trim()) || edit !== null} onChange={e => reset(e.target.value as Topic)}>
-        {order.map(t => <option key={t} value={t}>{topics[t][0]}</option>)}</select></label>
-      {guide.notes.length > 0 && edit === null && <blockquote>{guide.notes.at(-1)?.answer}</blockquote>}
-      <h3>{prompt.question}</h3><small className="muted">{source}</small>
-      <div className="guide-choices">{prompt.choices.map((value, i) => <button type="button" className="secondary" key={i} aria-pressed={choice && draft === value} onClick={() => { setDraft(value); setChoice(true); }}>{value}</button>)}</div>
-      <label>用自己的话说<textarea rows={3} maxLength={3000} value={draft} placeholder="也可以只说：我不喜欢这个走向，因为……" onChange={e => { setDraft(e.target.value); setChoice(false); }} /></label>
-      {chapter && <label className="checkbox-label"><input type="checkbox" checked={includeChapter} onChange={e => setIncludeChapter(e.target.checked)} />追问时参考当前章末尾</label>}
-      <div className="guide-actions">
-        <button type="button" className="primary" disabled={!draft.trim()} onClick={() => void run(() => record())}>{edit !== null ? "保存修改，接着聊" : "记下，接着聊"}</button>
-        {edit === null && <button type="button" className="secondary" onClick={() => void run(() => record(false, true))}>请 AI 换个角度问</button>}
-        {edit !== null ? <button type="button" className="text-button" onClick={() => reset(initial ? following(initial.topic) : "seed")}>取消修改</button> :
-          !draft && topic !== "next" && <button type="button" className="text-button" onClick={() => reset(following(topic))}>这一步先留白</button>}
-      </div>
-      {finish && <button type="button" className="secondary" onClick={() => void run(() => record(true))}>带着这些想法去建书</button>}
-    </fieldset>
-    {busy && <p role="status">正在处理…</p>}
-    {error && <p className="inline-error" role="alert">{error}</p>}
-  </section>;
+  return (
+    <section className="story-guide settings-form" aria-label="陪我理故事" aria-busy={busy}>
+      <header className="guide-header">
+        <h2>{finish ? "从一个灵感开始" : "构思故事"}</h2>
+        <p>{finish ? "随手记一幕，就能带着它去写第一章。" : "聊一场戏、一个人物，或者故事接下来往哪走。"}</p>
+      </header>
+      <fieldset disabled={busy} className="guide-controls">
+        <div className="guide-conversation">
+          {guide.notes.length > 0 && edit === null && (
+            <blockquote className="guide-last-thought">
+              <small>上一次记下的想法</small>
+              {guide.notes.at(-1)?.answer}
+            </blockquote>
+          )}
+          <div className="guide-question">
+            <p>{topics[topic][0]} · {source}</p>
+            <h3>{prompt.question}</h3>
+          </div>
+          <div className="guide-choices">
+            {prompt.choices.map((value, i) => (
+              <button type="button" className="secondary" key={i}
+                aria-pressed={choice && draft === value}
+                onClick={() => { setDraft(value); setChoice(true); }}>
+                <span>{value}</span><ChevronRight size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <label>用自己的话说
+            <textarea rows={3} maxLength={3000} value={draft} placeholder="写下随手想到的一句话…"
+              onChange={e => { setDraft(e.target.value); setChoice(false); }} />
+          </label>
+          <div className="guide-actions">
+            <button type="button" className="primary" disabled={!draft.trim()} onClick={() => void run(() => record())}>
+              {edit !== null ? "保存修改，接着聊" : "记下，接着聊"}
+            </button>
+            {edit === null && (
+              <button type="button" className="secondary" onClick={() => void run(() => record(false, true))}>换个角度问</button>
+            )}
+            {edit !== null ? (
+              <button type="button" className="text-button" onClick={() => reset(initial ? following(initial.topic) : "seed")}>取消修改</button>
+            ) : !draft && topic !== "next" && (
+              <button type="button" className="text-button" onClick={() => reset(following(topic))}>先跳过</button>
+            )}
+          </div>
+        </div>
+        <details className="workspace-disclosure guide-options">
+          <summary>切换话题或参考正文</summary>
+          <label>想聊什么
+            <select value={topic} disabled={Boolean(draft.trim()) || edit !== null} onChange={e => reset(e.target.value as Topic)}>
+              {order.map(t => <option key={t} value={t}>{topics[t][0]}</option>)}
+            </select>
+          </label>
+          {chapter && (
+            <label className="checkbox-label">
+              <input type="checkbox" checked={includeChapter} onChange={e => setIncludeChapter(e.target.checked)} />
+              追问时参考当前章末尾
+            </label>
+          )}
+        </details>
+        {finish && (
+          <div className="guide-next">
+            <button type="button" className="secondary" onClick={() => void run(() => record(true))}>
+              带着这些想法去建书 <ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </fieldset>
+      {busy && <p role="status">正在准备下一步…</p>}
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      {guide.notes.length > 0 && (
+        <details className="guide-notes">
+          <summary>我的思路笔记（{guide.notes.length}）</summary>
+          <ol>
+            {guide.notes.map((note, i) => (
+              <li key={i}>
+                <strong>{topics[note.topic][0]}</strong>
+                <small>{note.origin === "author" ? "自己的话" : "选中的方向"}{note.review && " · 待核对"}</small>
+                <p>{note.answer}</p>
+                <button className="text-button" type="button" disabled={busy || Boolean(draft.trim()) || edit !== null}
+                  onClick={() => revisit(i)}>回看并修改</button>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
+  );
 }
 
 export function BookStoryGuide({ novelId, premise, chapter, chapterId, onLocate }: { onLocate?: (chapterId: string, paragraph: number, source: string) => void; novelId: string; premise: string; chapter?: string; chapterId?: string }) {
@@ -162,8 +225,8 @@ export function BookStoryGuide({ novelId, premise, chapter, chapterId, onLocate 
     api<Guide>(path).then(({ data }) => { if (active) setGuide(data); }).catch(err => { if (active) setError(err.message); });
     return () => { active = false; };
   }, [path, attempt]);
-  return <div className="book-story-guide"><MemoryFiles novelId={novelId} onLocate={onLocate} />{guide ? <StoryGuidePanel guide={guide} premise={premise} chapter={chapter} novelId={novelId} chapterId={chapterId} save={async notes => {
+  return <div className="book-story-guide">{guide ? <StoryGuidePanel guide={guide} premise={premise} chapter={chapter} novelId={novelId} chapterId={chapterId} save={async notes => {
     const { data } = await api<Guide>(path, { method: "PATCH", headers: csrfHeaders(), body: JSON.stringify({ revision: guide.revision, notes }) });
     setGuide(data); return data;
-  }} /> : error ? <p role="alert">{error} <button className="secondary" onClick={() => {setError(""); setAttempt(attempt + 1);}}>重试</button></p> : <p role="status">正在读取思路笔记…</p>}</div>;
+  }} /> : error ? <p role="alert">{error} <button className="secondary" onClick={() => {setError(""); setAttempt(attempt + 1);}}>重试</button></p> : <p role="status">正在读取思路笔记…</p>}<MemoryFiles novelId={novelId} onLocate={onLocate} /></div>;
 }

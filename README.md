@@ -13,56 +13,44 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sskystack/NovelForge/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sskystack/NovelForge/ci.yml?branch=main&amp;style=for-the-badge&amp;labelColor=171A21&amp;color=5368F4"></a>
-  <a href="docs/RELEASE_0.2.1.md"><img alt="Source version 0.2.1" src="https://img.shields.io/badge/version-0.2.1-5368F4?style=for-the-badge&amp;labelColor=171A21"></a>
-  <a href="apps/desktop/README.md"><img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-5368F4?style=for-the-badge&amp;logo=apple&amp;labelColor=171A21"></a>
-  <a href="https://github.com/sskystack/NovelForge/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/sskystack/NovelForge?style=for-the-badge&amp;logo=github&amp;color=E3B341&amp;labelColor=171A21"></a>
+  <a href="https://github.com/sskystack/NovelForge/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sskystack/NovelForge/ci.yml?branch=main&amp;style=for-the-badge&amp;labelColor=252B27&amp;color=33634F"></a>
+  <a href="docs/RELEASE_0.2.1.md"><img alt="Source version 0.2.1" src="https://img.shields.io/badge/version-0.2.1-33634F?style=for-the-badge&amp;labelColor=252B27"></a>
+  <a href="apps/desktop/README.md"><img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-33634F?style=for-the-badge&amp;logo=apple&amp;labelColor=252B27"></a>
+  <a href="https://github.com/sskystack/NovelForge/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/sskystack/NovelForge?style=for-the-badge&amp;logo=github&amp;color=E3B341&amp;labelColor=252B27"></a>
 </p>
 
 <p align="center">
-  <a href="#core-features">Features</a> · <a href="#ui-preview">Preview</a> · <a href="#quick-start">Quick start</a> · <a href="#documentation">Documentation</a> · <a href="https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS">Figma</a>
+  <a href="#core-features">Features</a> · <a href="#ui-preview">Preview</a> · <a href="#quick-start">Quick start</a> · <a href="#documentation">Documentation</a> · <a href="https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS">Earlier Figma designs</a>
 </p>
 
 ---
 
 ## UI preview
 
-### Start a book with a question
+### Open a book and start writing
 
-Choose **开新书，先聊灵感** to open the story guide. Pick one of the suggested directions or describe the scene in your own words.
+In **作品库**, choose **开始写新书**, enter a title, and choose **开始写作**. The first chapter opens with the cursor in the manuscript. You can also import a manuscript or choose **先聊聊灵感** to explore an idea first.
 
 <p align="center">
-  <img src="docs/assets/onboarding.webp" alt="New-book story guide showing a question, suggested answers and a field for the author’s own idea" width="100%" />
+  <img src="docs/assets/workspace-library.webp" alt="The library with actions to start a new book, import a manuscript, or explore an idea" width="100%" />
 </p>
 
-### Recall a change from an earlier paragraph
+### Write, check a source, or compare versions
 
-In paragraph two, Xiaoman takes the brass key. With the cursor in paragraph three, **写到这里的记忆** shows who holds the key and cites the paragraph where it changed hands.
-
-<p align="center">
-  <img src="docs/assets/paragraph-memory.webp" alt="Paragraph three open in the manuscript, with a confirmed state change attributed to paragraph two" width="100%" />
-</p>
-
-### Choose a local Gemma model
-
-In **设置与连接 → 模型服务**, select the local Ollama provider. Choose a Gemma model from the list, then save the settings. This screenshot uses a simulated model list with `gemma3:4b` selected.
+Search chapters in the sidebar. From the manuscript, use **查这里的设定** to see earlier facts and open a cited passage. **返回写作位置** takes you back to your previous cursor position. Use **版本历史** to compare saved versions before restoring one.
 
 <p align="center">
-  <img src="docs/assets/settings.webp" alt="Local Ollama provider in model settings with a Gemma model selected for chat" width="100%" />
+  <img src="docs/assets/workspace-writing.webp" alt="The writing desk with chapter search, a manuscript page, and on-demand story context" width="100%" />
 </p>
 
 <details>
-<summary><b>See the workspace in a smaller Mac window</b></summary>
-
-The layout has been checked at widths of 1440, 1100, and 900 pixels. At narrower widths, open the inspector explicitly while the manuscript scrolls independently.
-
+<summary>See the version comparison</summary>
 <p align="center">
-  <img src="docs/assets/compact.webp" alt="900-pixel Mac-window layout with the story inspector open" width="85%" />
+  <img src="docs/assets/workspace-history.webp" alt="An older chapter version and the current saved version side by side" width="100%" />
 </p>
-
 </details>
 
-The app UI is primarily in Simplified Chinese. The smaller-window example and the version history, knowledge search and agent screenshots below show the earlier sidebar layout. [Figma designs](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) · [UI design notes](docs/UI_DESIGN.md)
+The interface is primarily in Simplified Chinese. Earlier interface designs and screenshots are archived in the [UI design notes](docs/UI_DESIGN.md).
 
 ---
 
@@ -83,50 +71,32 @@ You write the story and approve its facts. The assistant helps retrieve context,
 
 ### 1. A writing desk with version history
 
-- **Write in rich text or Markdown.** Navigate projects and chapters, enter focus mode, and save with `⌘S`.
-- **Start with an image or a line of dialogue.** The optional story guide asks one question at a time. Carry your notes into the three-step project wizard, or go straight to the wizard if you already have a premise.
-- **Bring an existing book to the desk.** Import a TXT or Markdown manuscript to continue it with chapter summaries and story memory, or use it as a reference for a new story. [Manuscript import](#start-from-an-existing-manuscript)
-- **Keep every saved revision.** Inspect chapter history; restoring creates a new version. Unsaved-change guards and version checks help prevent accidental overwrites.
+- **Write in rich text or Markdown.** Search chapters, enter focus mode, and save a version with **存为版本** or `⌘S`. The editor also saves a local draft while you type.
+- **Start from a title or an idea.** Enter a title to open the first chapter, or use the optional story guide to explore a scene and carry your notes into the book.
+- **Bring an existing book to the desk.** Import TXT, Markdown, or EPUB, check the chapter split, and continue writing. Model analysis is optional for direct import and required when using a manuscript to generate ideas for a new book. [Manuscript import](#start-from-an-existing-manuscript)
+- **Keep every saved revision.** Compare saved versions in **版本历史**. Restoring creates a new version and preserves the existing history.
 - **Revise a passage in place.** Select text in either editor, choose **AI 编辑选中文字**, and describe the change. Compare the suggestion with the original and choose **替换选区** to update the draft. Save to create a version. For a whole-chapter generation preview, **采纳为新版本** creates the version directly.
-
-<p align="center">
-  <img src="docs/assets/writing.webp" alt="Writing workspace with chapter navigation, manuscript, and version inspector" width="100%" />
-  <br/>
-  <sub>Graphite navigation, a white manuscript surface, and a separate story inspector.</sub>
-</p>
 
 ---
 
 ### 2. Searchable story knowledge with RAG
 
-- **See what was true at this paragraph.** Place the cursor in a paragraph and expand **第 N 段 · 写到这里的记忆** below the manuscript. The panel shows earlier chapter excerpts, confirmed changes and their sources, with author plans labeled separately. For example, a discovery recorded in paragraph four can inform a rewrite in paragraph five. Changing the source or the text leading up to it flags the old record for review in the book’s memory files.
+- **See what was true at this paragraph.** Place the cursor in a paragraph and open **查这里的设定**. You can see earlier excerpts, confirmed changes and their sources, and author plans. Select a citation to open the source, then choose **返回写作位置** to resume. For example, a discovery recorded in paragraph four can inform a rewrite in paragraph five. Changing the source or the text leading up to it flags the old record for review in the book’s memory files.
 - **Record a change as you write.** Save the chapter, open **记下本段发生的变化**, and name what you want to track. Enter the new state yourself or use **从本段提取候选**. The demo copies an excerpt and a connected model can suggest a change. Review it, then choose **确认记入**. Selection edits include memory from before the selection by default. You can turn this off in the edit dialog.
-- **Add your reference material.** Ingest text documents and manage indexed source revisions.
+- **Add your reference material.** In **知识与设定**, choose **添加第一份资料** to save text, then search confirmed sources or include items still awaiting verification.
 - **Find relevant details.** Retrieval searches the text, with optional SQLite FTS5 acceleration. A configured embedding model can add vector matches. The Codex CLI and DeepSeek profiles use text retrieval.
 - **Check the source.** Search results expose the passage, source identifier, and revision in a dedicated detail panel.
 - **Control the context.** Retrieval respects novel ownership, source visibility, and current chapter versions. Recent-chapter context excludes the current and future chapters.
-
-<p align="center">
-  <img src="docs/assets/knowledge.webp" alt="Knowledge search results beside the selected source and revision" width="95%" />
-  <br/>
-  <sub>Read the retrieved passage and its provenance before relying on it.</sub>
-</p>
 
 ---
 
 ### 3. An inspectable agent, function calling, and MCP
 
-- **Follow the execution.** Persistent tasks record model steps, function calls, observations, and cited sources.
+- **Review the task result.** Open **检查与任务** to see the result, sources, and items awaiting approval. Expand **执行记录** to inspect completed steps and tool calls.
 - **Keep tasks bounded.** Runs have round, tool-call, time, and token budgets, with cancellation and visible terminal states.
 - **Approve consequential actions.** Write tools require approval bound to the exact arguments. A canon proposal still needs separate author adoption.
 - **Connect trusted MCP servers.** The official SDK supports stdio and Streamable HTTP. In **设置与连接 → MCP 工具**, **添加 DeepWiki** adds a disabled preset for public GitHub repositories, with three read/query tools on its allowlist. Enable the connection, opt into MCP for the task, and approve the call before sending the query to DeepWiki.
 - **Choose the model that helps write your book.** Start with the built-in demo, use your Codex CLI login, connect to the DeepSeek API, or run Gemma through Ollama on your Mac. A custom OpenAI-compatible endpoint is also available.
-
-<p align="center">
-  <img src="docs/assets/agent.webp" alt="Agent history with model steps, tool parameters, results, and a cancelled action" width="95%" />
-  <br/>
-  <sub>Records show what completed and what was cancelled. Screenshots use synthetic stories and local test providers.</sub>
-</p>
 
 NovelForge currently acts as an **MCP client**. An MCP server exposing your library, ACP agent connections, and a community Skill marketplace are not implemented.
 
@@ -137,7 +107,7 @@ NovelForge currently acts as an **MCP client**. An MCP server exposing your libr
 - **Keep projects on your Mac.** The app bundles its local API and uses SQLite; end users do not need to run Python, a database server, or Docker.
 - **Open your local workspace directly.** The Mac app opens without registering or entering a NovelForge password. It brings novels from earlier accounts in the same desktop database into one library. Browser development sessions still use account sign-in.
 - **Preserve data across upgrades.** Recognized legacy databases are backed up before versioned migrations. Project archives support engineering backup and import/export.
-- **Read or export a book’s memory.** Open **陪我理故事 → 这本书的记忆文件** for five Markdown documents covering the book, characters, chapters, events and open threads, plus a JSONL index of saved paragraphs. The project ZIP includes all six under `memory/`. Choose **作品导出与恢复 → 备份工程 ZIP** in the sidebar to save it.
+- **Read or export a book’s memory.** Open **构思 → 这本书的记忆文件** for five Markdown documents covering the book, characters, chapters, events and open threads, plus a JSONL index of saved paragraphs. The project ZIP includes all six under `memory/`. From the book’s **作品菜单** in the sidebar, choose **备份工程 ZIP**.
 - **Keep the service local.** The sidecar uses a dynamic loopback port and per-launch authorization, and shuts down with the app.
 - **Know where a request goes.** DeepSeek receives the writing context sent in an API request. The Codex CLI launches on your Mac and its model service receives the request. To run inference on your Mac, select a locally installed Gemma model on a local server. MCP tools can also send arguments to their configured servers.
 
@@ -149,7 +119,7 @@ API keys entered in NovelForge and saved MCP credentials are masked in API respo
 
 ### Desktop app · macOS Apple Silicon
 
-The current source version is **0.2.1**. To try the story guide and paragraph memory, build from source using the steps below. The **2026-12-02** Apple Silicon development build produced `NovelForge.app` and passed signature and bundled-sidecar checks. The DMG checks in the November verification record apply to that earlier build.
+The current source version is **0.2.1**. To try the current workspace, build from source using the steps below. The **2026-12-02** Apple Silicon development build produced `NovelForge.app` and passed signature and bundled-sidecar checks. The DMG checks in the November verification record apply to that earlier build.
 
 The development bundle uses an ad-hoc signature. Developer ID signing, Apple notarization, and clean-machine distribution validation remain unfinished. **macOS is the only maintained platform**; Intel Macs have not been validated, and historical Android/Windows scaffolds are unsupported.
 
@@ -179,7 +149,7 @@ The desktop app writes the six readable memory files under `memory/<author-uuid>
 
 ### Connect a writing model
 
-Open **设置与连接 → 模型服务** (Settings → Model service) and select a provider.
+Open **设置与连接 → 模型服务** (Settings → Model service) and select a provider. The form shows the fields for that provider. Open **高级设置** for optional controls.
 
 | Provider | What to prepare |
 | --- | --- |
@@ -192,27 +162,27 @@ Choose **读取模型列表** to fetch the available IDs, or type one directly i
 
 ### Your first story
 
-1. Open the Mac app to enter your local workspace. Choose **开新书，先聊灵感** in the sidebar to start without a title. Pick a direction, answer in your own words, or skip a question. If a suggestion feels wrong, say why and choose **请 AI 换个角度问** to record your answer and explore the same topic from another angle. Choose **带着这些想法去建书**, review the premise and optional first chapter, then create the project to save its notes.
-2. To resume an existing book, open **陪我理故事**. Choose a topic such as **接下来的发展** (what happens next). To include the selected chapter’s ending in follow-ups, check **追问时参考当前章末尾**. Revisit an answer under **我的思路笔记**. Changing an earlier answer flags later notes for review.
-3. The default demo uses built-in questions without a model key. Connect a writing model under **设置与连接** for personalized follow-ups. Recording an answer and continuing, or choosing **请 AI 换个角度问**, can then send your premise, relevant notes and current input to that provider. Opting into chapter context also includes the chapter ending and its memory.
-4. Write and save a chapter in **书稿**. Use paragraph memory to track changes, **知识与设定** to add reference text, and **创作助手** to inspect sources and approve proposed actions.
+1. Open the Mac app to enter your local workspace. In **作品库**, choose **开始写新书**, enter a title, and choose **开始写作**. The first chapter opens ready to type. Use **更多作品设置** to add a premise, genre, or first-chapter details before creating the book.
+2. To explore an idea first, choose **先聊聊灵感** in the library. Pick a direction, answer in your own words, or leave a question blank. Choose **带着这些想法去建书** to keep the notes with the new book.
+3. To develop an existing book, open **构思**. Use **切换话题或参考正文** to choose a topic or include the chapter ending. Revisit past answers under **我的思路笔记**. Editing an earlier answer flags dependent notes for review.
+4. The demo uses built-in questions without a model key. With a writing model connected, follow-ups can send your premise, relevant notes and current input to the provider. Choosing to reference the chapter ending also sends that excerpt and its memory.
 
 ### Resume, review and deliver your work
 
-- Reopen the workspace to return to the last available book and chapter. If a local draft conflicts with a saved version, compare the two, continue in the draft’s original format or merge them in Markdown. Choose **保存** to create a version.
-- In **本章计划**, compare or combine directions and confirm your scene plan. Save the chapter, choose **开始审稿与定稿**, and resolve any pending analysis proposals. In **定稿前核对**, load the confirmed end-of-chapter memory, optionally record a change against its source paragraph, tick the review checkbox and choose **确认定稿**. Use **重开修改** to return it to draft status. For batch edits, add non-overlapping selections to **统一审阅批注**, enter an instruction for each, and apply the suggestions you accept.
-- Use **作品导出与恢复** in the sidebar to export saved chapters as TXT or Markdown, or download a project ZIP. Restore a NovelForge ZIP (up to 25 MiB) as a separate project using **从工程 ZIP 恢复副本**.
-- Open **陪我理故事 → 这本书的记忆文件 → 待核记忆** and choose **定位到当前正文**. The editor opens the source chapter and selects the paragraph when its text matches the displayed excerpt. If the entry has no current paragraph, **打开来源章节** opens the chapter for inspection. Return to the entry to confirm it against a current source or discard it.
+- Reopen the workspace to return to the last available book and chapter. If a local draft conflicts with a saved version, compare the two, continue in the draft’s original format or merge them in Markdown. Choose **存为版本** to create a version. Use **版本历史** to preview or compare previous saved text.
+- Open **本章管理 → 规划本章** to compare or combine directions and confirm the scene plan. After writing, save a version, choose **开始审稿**, and resolve any pending analysis proposals. In **定稿前核对**, load the confirmed end-of-chapter memory, optionally record a change against its source paragraph, tick the review checkbox and choose **确认定稿**. Use **重开修改** to return it to draft status. For batch edits, add non-overlapping selections to **统一审阅批注**, enter an instruction for each, and apply the suggestions you accept.
+- Open the sidebar’s **作品菜单** to export saved chapters as TXT or Markdown, or download a project ZIP. In **作品库**, choose **恢复工程备份** to restore a NovelForge ZIP (up to 25 MiB) as a separate book.
+- Open **构思 → 这本书的记忆文件 → 待核记忆** and choose **定位到当前正文**. The editor opens the source chapter and selects the paragraph when its text matches the displayed excerpt. If the entry has no current paragraph, **打开来源章节** opens the chapter for inspection. Return to the entry to confirm it against a current source or discard it.
 
-Under **设置与连接 → 模型服务 → 按写作阶段选择模型**, assign separate model IDs from the same provider for planning, drafting, reviewing, editing, and manuscript analysis. Test each assignment individually. Empty fields use the provider’s default chat model.
+Under **设置与连接 → 模型服务 → 高级设置 → 为各写作阶段指定模型**, assign separate model IDs from the same provider for planning, drafting, reviewing, editing, and manuscript analysis. Test each assignment individually. Empty fields use the provider’s default chat model.
 
 ### Start from an existing manuscript
 
-1. Open **导入书稿 / 参考书构思** in the sidebar. Enter the title, then paste text, select a UTF-8 TXT or Markdown file, or open an EPUB (up to 32 MiB). The manuscript text limit is 2,000,000 characters. EPUB text is extracted locally in reading order, with images and scripts omitted.
+1. In **作品库**, choose **导入书稿** and select a UTF-8 TXT or Markdown file, or open an EPUB (up to 32 MiB). You can also paste text and edit the book title. Use **导入用途** to choose between continuing the manuscript and using it as a reference for a new book. The manuscript text limit is 2,000,000 characters. EPUB text is extracted locally in reading order, with images and scripts omitted.
 2. Preview the chapter split and adjust titles or boundaries. You can import the original text without configuring a model.
-3. Choose **分析书稿** for optional AI analysis. The selected model receives the text in batches, in reading order. Before creating the project, you can edit or remove proposed character states and unresolved threads. Reference-book ideation requires a model.
+3. Choose **分析书稿** for optional AI analysis. The app displays the destination next to the action. The selected model receives the manuscript in batches, in reading order. Before creating the project, you can edit or remove proposed character states and unresolved threads. Reference-book ideation requires a model.
 
-**Continue an import later.** While the app stays open, close the import dialog to keep the analysis running. The sidebar’s **任务中心** shows the book title and batch progress. **暂停分析** stops further batches, though an in-flight request may still finish. Once you quit and reopen the app, choose **任务中心 → 打开导入任务** and resume analysis or review the saved result.
+**Continue an import later.** While the app stays open, close the import dialog to keep the analysis running. The top bar’s **任务中心** shows the book title and batch progress. **暂停分析** stops further batches, though an in-flight request may still finish. Once you quit and reopen the app, choose **任务中心 → 打开导入任务** and resume analysis or review the saved result.
 
 Each local author can keep one import task on this device. Starting analysis saves the manuscript and chapter boundaries in IndexedDB. Closing the dialog from the chapter preview or review also saves that stage. Creating the book clears the task, and **移除导入任务** removes its local manuscript and preview from the task center. If local task storage is unavailable, the app can keep the task only for the current session.
 
@@ -255,7 +225,7 @@ See [0.2.1 release notes](docs/RELEASE_0.2.1.md) and the [Agent/RAG/MCP gap anal
 
 | Topic | Documents |
 | --- | --- |
-| Product and design | [Requirements](docs/PRD.md) · [UI design](docs/UI_DESIGN.md) · [Figma](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) |
+| Product and design | [Requirements](docs/PRD.md) · [UI design](docs/UI_DESIGN.md) · [Earlier Figma designs](https://www.figma.com/design/DogOPwqSYvOJtzXnsGXSZS) |
 | Architecture and data | [Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [API](docs/API.md) |
 | Agent and knowledge | [Specification](docs/AGENT_SPEC.md) · [Implementation and gaps](docs/AGENT_GAP_ANALYSIS.md) |
 | Development and packaging | [Development](docs/DEVELOPMENT.md) · [Desktop](apps/desktop/README.md) · [Icon packaging](docs/MACOS_ICON_PACKAGING.md) |
